@@ -49,6 +49,13 @@ echo "→ permissions"
 mkdir -p /var/log/$SERVICE
 chown -R www-data:www-data /var/log/$SERVICE "$APP_DIR"
 
+# Another app on this server must not already use our port
+if ss -ltnp 2>/dev/null | grep -q ":$PORT " && ! systemctl is-active --quiet $SERVICE; then
+  echo "!! Port $PORT is already used by another program:"; ss -ltnp | grep ":$PORT "
+  echo "   Pick a free port: change 8111 in deploy/$SERVICE.service, deploy/nginx.conf and PORT in .env"
+  exit 1
+fi
+
 echo "→ app service"
 cp deploy/$SERVICE.service /etc/systemd/system/$SERVICE.service
 systemctl daemon-reload
@@ -60,8 +67,17 @@ systemctl --no-pager status $SERVICE | head -8 || true
 if [ -n "$DOMAIN" ]; then
   echo "→ nginx site for $DOMAIN"
   sed "s/DOMAIN/$DOMAIN/g" deploy/nginx.conf > /etc/nginx/sites-available/$DOMAIN
+  # Another site on this server may already read Cloudflare IPs; then drop our copy of that setting
+  if grep -rqs "real_ip_header" /etc/nginx/nginx.conf /etc/nginx/conf.d /etc/nginx/sites-enabled --exclude="$DOMAIN"; then
+    sed -i '/set_real_ip_from\|real_ip_header/d' /etc/nginx/sites-available/$DOMAIN
+  fi
   ln -sf /etc/nginx/sites-available/$DOMAIN /etc/nginx/sites-enabled/$DOMAIN
-  nginx -t && systemctl reload nginx
+  if ! nginx -t; then
+    rm -f /etc/nginx/sites-enabled/$DOMAIN
+    echo "!! nginx did not accept the new site, so it was switched off again (your other sites are untouched)."
+    exit 1
+  fi
+  systemctl reload nginx
   if [ ! -d /etc/letsencrypt/live/$DOMAIN ]; then
     echo "→ HTTPS certificate (Let's Encrypt)"
     if [ -n "$EMAIL" ]; then MAILOPT=(-m "$EMAIL"); else MAILOPT=(--register-unsafely-without-email); fi
