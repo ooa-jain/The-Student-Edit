@@ -1,0 +1,30 @@
+# Installed by deploy/deploy.sh to /etc/systemd/system/the-student-edit.service
+[Unit]
+Description=JAIN OoA — The Student Edit (First-Year Student Pulse, FastAPI)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+WorkingDirectory=/var/www/the-student-edit
+Environment="PATH=/var/www/the-student-edit/venv/bin"
+EnvironmentFile=/var/www/the-student-edit/.env
+ExecStart=/var/www/the-student-edit/venv/bin/gunicorn app.main:app \
+    --worker-class uvicorn.workers.UvicornWorker \
+    --workers 2 \
+    --bind 127.0.0.1:8111 \
+    --timeout 120 \
+    --forwarded-allow-ips 127.0.0.1 \
+    --access-logfile /var/log/the-student-edit/access.log \
+    --error-logfile /var/log/the-student-edit/error.log
+ExecReload=/bin/kill -s HUP $MAINPID
+Restart=always
+RestartSec=5
+KillMode=mixed
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

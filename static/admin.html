@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Admin · First-Year Student Pulse · JAIN</title>
+<link rel="icon" href="/static/img/jain-logo.png">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,500..800&family=DM+Sans:opsz,wght@9..40,400..700&family=IBM+Plex+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/static/admin.css">
+</head><body class="adm">
+
+<header class="brandbar"><div class="wrap wide">
+  <a class="brand" href=""><img src="/static/img/jain-logo.png" alt="JAIN (Deemed-to-be University)"></a>
+  <span class="adm-title">Student Pulse · Admin</span>
+  <span class="adm-user" id="who" hidden><span id="whoName"></span><button class="btn small ghost" id="logout" type="button">Sign out</button></span>
+</div></header>
+
+<!-- sign in -->
+<main class="wrap" id="loginView" hidden>
+  <form class="box login" id="loginForm">
+    <h1>Sign in</h1>
+    <p class="muted">Office of Academic Affairs staff only.</p>
+    <label>Username<input name="username" autocomplete="username" required></label>
+    <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+    <p class="err" id="loginErr"></p>
+    <button class="btn accent" type="submit">Sign in</button>
+  </form>
+</main>
+
+<!-- forced password change -->
+<main class="wrap" id="pwView" hidden>
+  <form class="box login" id="pwForm">
+    <h1>Choose your own password</h1>
+    <p class="muted">This is your first sign-in, or your password was reset. Use at least 10 characters, with upper- and lower-case letters and a number.</p>
+    <label>Current password<input name="current" type="password" autocomplete="current-password" required></label>
+    <label>New password<input name="new" type="password" autocomplete="new-password" required minlength="10"></label>
+    <p class="err" id="pwErr"></p>
+    <button class="btn accent" type="submit">Save password</button>
+  </form>
+</main>
+
+<!-- app -->
+<div id="appView" hidden>
+  <nav class="adm-nav"><div class="wrap wide" id="tabs">
+    <button data-tab="dash" class="on">Dashboard</button>
+    <button data-tab="resp">Responses</button>
+    <button data-tab="ques">Question explorer</button>
+    <button data-tab="supp">Counsellor requests <span class="nbadge" id="suppBadge" hidden></span></button>
+    <button data-tab="drafts">Unfinished</button>
+    <button data-tab="users" data-admin>Users</button>
+    <button data-tab="audit" data-admin>Audit log</button>
+    <button data-tab="acct">My account</button>
+  </div></nav>
+
+  <div class="wrap wide filters" id="filters">
+    <input id="fQ" placeholder="Search name or programme" aria-label="Search name or programme">
+    <label>From <input type="date" id="fFrom"></label>
+    <label>To <input type="date" id="fTo"></label>
+    <button class="btn small ghost" id="fClear" type="button">Clear</button>
+    <span class="spacer"></span>
+    <button class="btn small" id="xXlsx" type="button">Excel</button>
+    <button class="btn small ghost" id="xCsv" type="button">CSV</button>
+  </div>
+
+  <main class="wrap wide adm-main">
+    <section data-view="dash">
+      <div class="kpis" id="kpis"></div>
+      <div class="grid2">
+        <div class="box"><h3>Responses per day · last 30 days</h3><div class="cols" id="daily"></div><div class="cols-x" id="dailyX"></div></div>
+        <div class="box"><h3>Where students stop · surveys that reached each section</h3><div id="funnel"></div></div>
+      </div>
+      <div class="grid2">
+        <div class="box"><h3>Scale averages by block</h3><p class="muted small">Mean of all numeric answers in each block. Blocks use different scales (1–5, 0–4, 0–5) and some items are negatively worded, so open the question explorer before drawing conclusions.</p><div id="blocks"></div></div>
+        <div class="box"><h3>Top programmes</h3><div id="progs"></div><h3 style="margin-top:22px">Devices</h3><div id="devices"></div></div>
+      </div>
+    </section>
+
+    <section data-view="resp" hidden>
+      <div class="box">
+        <div class="row-between"><h3 id="respCount">Responses</h3><label class="chk"><input type="checkbox" id="fSupport"> Only counsellor requests</label></div>
+        <table class="tbl"><thead><tr><th>Submitted</th><th>Name</th><th>Programme</th><th>Minutes</th><th>Device</th><th>Counsellor</th><th></th></tr></thead><tbody id="respRows"></tbody></table>
+        <div class="pager" id="respPager"></div>
+      </div>
+    </section>
+
+    <section data-view="ques" hidden>
+      <div class="box">
+        <label class="wide-label">Question<select id="qSel"></select></label>
+        <div id="qOut"></div>
+      </div>
+    </section>
+
+    <section data-view="supp" hidden>
+      <div class="box">
+        <div class="row-between"><h3>Students who asked a counsellor to contact them</h3>
+          <select id="suppStatus" aria-label="Status"><option value="">All</option><option value="new">New</option><option value="contacted">Contacted</option><option value="closed">Closed</option></select></div>
+        <p class="muted small">These contact details are sensitive. Update the status as you follow up; every change is logged.</p>
+        <div id="suppList"></div>
+      </div>
+    </section>
+
+    <section data-view="drafts" hidden>
+      <div class="box"><h3>Surveys started but not submitted</h3>
+        <p class="muted small">Saved automatically as students move through the survey, so you can follow up with sections that did not finish.</p>
+        <table class="tbl"><thead><tr><th>Last saved</th><th>Name</th><th>Programme</th><th>Furthest section</th><th>Answers</th><th>Device</th></tr></thead><tbody id="draftRows"></tbody></table>
+      </div>
+    </section>
+
+    <section data-view="users" hidden>
+      <div class="box"><h3>Admin users</h3>
+        <table class="tbl"><thead><tr><th>Username</th><th>Name</th><th>Role</th><th>Last sign-in</th><th></th></tr></thead><tbody id="userRows"></tbody></table>
+        <form class="inline-form" id="userForm">
+          <input name="username" placeholder="username" required pattern="[a-zA-Z0-9._\-]{3,40}">
+          <input name="name" placeholder="Full name" required>
+          <select name="role"><option value="viewer">Viewer (read and export)</option><option value="admin">Admin (also delete and manage users)</option></select>
+          <button class="btn small" type="submit">Add user</button>
+        </form>
+        <p class="note" id="userPw" hidden></p>
+      </div>
+    </section>
+
+    <section data-view="audit" hidden>
+      <div class="box"><h3>Audit log</h3>
+        <table class="tbl"><thead><tr><th>When (IST)</th><th>User</th><th>Action</th><th>Detail</th></tr></thead><tbody id="auditRows"></tbody></table>
+        <div class="pager" id="auditPager"></div>
+      </div>
+    </section>
+
+    <section data-view="acct" hidden>
+      <form class="box login" id="pwForm2">
+        <h3>Change my password</h3>
+        <label>Current password<input name="current" type="password" autocomplete="current-password" required></label>
+        <label>New password<input name="new" type="password" autocomplete="new-password" required minlength="10"></label>
+        <p class="err" id="pwErr2"></p>
+        <button class="btn accent" type="submit">Save password</button>
+      </form>
+    </section>
+  </main>
+</div>
+
+<dialog id="detail"><div class="dlg">
+  <div class="row-between"><h3 id="dTitle"></h3><button class="btn small ghost" id="dClose" type="button">Close</button></div>
+  <div id="dBody"></div>
+</div></dialog>
+<div class="toast" id="toast" role="status"></div>
+<script src="/static/admin.js"></script>
+</body></html>

@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Survey · First-Year Student Pulse · JAIN</title>
+<link rel="icon" href="/static/img/jain-logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,500..800&family=DM+Sans:opsz,wght@9..40,400..700&family=IBM+Plex+Mono:wght@400;600;700&family=Source+Serif+4:opsz,wght@8..60,600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/style.css">
+</head><body>
+
+<header class="brandbar"><div class="wrap wide">
+  <a class="brand" href="/"><img src="/static/img/jain-logo.png" alt="JAIN (Deemed-to-be University)"></a>
+</div></header>
+
+<section class="masthead"><div class="wrap">
+  <span class="kicker">First-Year Student Pulse</span>
+  <h1>Real talk, <span class="o">ten sections.</span></h1>
+  <p>Tap an answer and we'll move you to the next question. On a keyboard, number keys work too.</p>
+</div></section>
+
+<div class="rail" id="survey"><div class="wrap">
+  <span class="rail-name" id="pName"></span><span class="rail-dots" id="pDots"></span><span class="rail-count" id="pLabel"></span>
+  <span class="rail-track"><span class="rail-fill" id="pFill"></span></span>
+</div></div>
+
+<main class="wrap">
+<form id="f" novalidate>
+  <div id="q"></div>
+  <p id="msg" role="alert"></p>
+  <div class="nav">
+    <button type="button" class="btn ghost" id="back"><svg class="i"><use href="#i-back"/></svg>Back</button>
+    <span class="saved">Progress saved on this device</span>
+    <button type="submit" class="btn accent" id="next">Next</button>
+  </div>
+</form>
+</main>
+
+<footer><div class="wrap wide">
+  <img src="/static/img/jain-logo-white.png" alt="JAIN (Deemed-to-be University)">
+  <span>JAIN (Deemed-to-be University), Bengaluru</span>
+</div></footer>
+<div class="toast" id="toast" role="status"></div>
+<div class="cheer" id="cheer" hidden><div class="cheer-card" role="dialog" aria-live="polite">
+  <svg class="ring" viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52" class="bg"/><circle cx="60" cy="60" r="52" class="fg" id="cheerArc"/></svg>
+  <div class="ring-num" id="cheerPct">0%</div>
+  <small id="cheerDone"></small>
+  <h2 id="cheerTitle">You've done it!</h2>
+  <p id="cheerLine"></p>
+  <div class="up-next"><span>Up next</span><b id="cheerNext"></b></div>
+  <button type="button" class="btn accent" id="cheerGo">Keep going <svg class="i"><use href="#i-arrow"/></svg></button>
+</div></div>
+<div class="grain" aria-hidden="true"></div>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-clip" viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M2 4h7a3 3 0 0 1 3 3v14a2 2 0 0 0-2-2H2z"/><path d="M22 4h-7a3 3 0 0 0-3 3v14a2 2 0 0 1 2-2h8z"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><path d="M12 2v2M4.9 4.9l1.4 1.4M2 12h2M19.1 4.9l-1.4 1.4"/><path d="M15.9 9.5A4 4 0 0 0 8.1 11"/><path d="M17 21H8a4 4 0 1 1 .9-7.9A5 5 0 0 1 18.6 15 3 3 0 0 1 17 21z"/></symbol>
+  <symbol id="i-campus" viewBox="0 0 24 24"><path d="M3 21h18M5 21V10M19 21V10M9.5 21v-6M14.5 21v-6"/><path d="M12 3 2 9h20z"/></symbol>
+  <symbol id="i-rocket" viewBox="0 0 24 24"><path d="M5 15c-1.5 1.3-2 5-2 5s3.7-.5 5-2c.7-.8.7-2.1-.1-2.9a2.2 2.2 0 0 0-2.9-.1z"/><path d="m12 15-3-3a22 22 0 0 1 2-4A12.9 12.9 0 0 1 22 2c0 2.7-.8 7.5-6 11a22 22 0 0 1-4 2z"/><path d="M9 12H4s.6-3 2-4c1.6-1.1 5 0 5 0M12 15v5s3-.6 4-2c1.1-1.6 0-5 0-5"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8M8 13h5"/></symbol>
+  <symbol id="i-compass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16.2 7.8-2.1 6.3-6.3 2.1 2.1-6.3z"/></symbol>
+  <symbol id="i-tool" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9z"/></symbol>
+  <symbol id="i-pen" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></symbol>
+  <symbol id="i-save" viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m8 12 3 3 5-6"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4z"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></symbol>
+  <symbol id="i-eyeoff" viewBox="0 0 24 24"><path d="M3 3l18 18"/><path d="M10.6 5.1A10 10 0 0 1 12 5c6 0 10 7 10 7a17 17 0 0 1-3 3.6M6.6 6.6A17 17 0 0 0 2 12s4 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.5c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/></symbol>
+</svg>
+
+<script>
+/* ---------- builders ---------- */
+var root=document.getElementById('q'),cur=null,steps=[],keys=[],n=0;
+var ACCENTS={orange:["#ff5400","#ffe6d8"],navy:["#173761","#e1e8f4"],maroon:["#8a1c2b","#f7eced"],violet:["#5b3df5","#e7e2ff"],aqua:["#0e8f96","#d5f2f1"],gold:["#c99a00","#fff3c4"]};
+function icon(id){return '<svg class="i"><use href="#i-'+id+'"/></svg>'}
+function el(tag,text,parent,cls){var e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;(parent||cur).appendChild(e);return e}
+function input(type,parent,name,value,req){var i=document.createElement('input');i.type=type;i.name=name;if(value!==null)i.value=value;i.required=!!req;parent.appendChild(i);return i}
+function step(ico,title,fun,accent){
+  var s=el('section','',root,'step'),sh=el('div','',s,'sheet'),num=('0'+(steps.length+1)).slice(-2);
+  sh.innerHTML='<span class="tab"><b>'+num+'</b>'+title+'</span><div class="step-head"><div class="ico">'+icon(ico)+'</div><div><h2></h2><p></p></div></div><div class="qbar"><span class="qnum"></span><span class="qtrack"><i></i></span></div><div class="qctx" hidden><b></b><span></span></div>';
+  sh.querySelector('h2').textContent=title;sh.querySelector('p').textContent=fun;
+  steps.push({el:s,title:title,accent:accent});cur=sh;return s}
+function group(title,type,choices,req,other,cls){
+  var name='q'+(n++);keys.push([name,title]);
+  var f=el('fieldset');el('legend',title,f);var box=el('div','',f,'opts'+(cls?' '+cls:''));
+  choices.forEach(function(c,i){var l=el('label','',box);input(type,l,name,c,req);el('span',c,l)});
+  if(other){var l=el('label','',box),o=input(type,l,name,'Other',req);el('span','Other',l);
+    var t=input('text',f,name+'_other',null);t.placeholder='If Other, please specify';t.setAttribute('aria-label','Other: please specify');
+    t.oninput=function(){if(t.value&&!o.checked)o.click()}}
+  return f}
+function mc(title,choices,other){group(title,'radio',choices,true,other)}
+function boxes(title,choices,max,other){
+  var f=group(title,'checkbox',choices,false,other);
+  f.addEventListener('change',function(e){
+    if(e.target.type!=='checkbox')return;
+    var all=[].slice.call(f.querySelectorAll('[type=checkbox]'));
+    if(e.target.checked)all.forEach(function(b){if(b!==e.target&&(e.target.value==='None of these'||b.value==='None of these'))b.checked=false});
+    if(max&&all.filter(function(b){return b.checked}).length>max){e.target.checked=false;toast('Up to '+max+' picks here')}
+  })}
+function grid(title,help,cols,rows){el('h3',title,null,'gh');el('p',help,null,'hint gh');rows.forEach(function(r){
+  var f=group(r,'radio',cols,true,false,'scale'),parts=help.split(' · ');f.dataset.group=title;f.dataset.help=help;
+  if(parts.length>1){var c=el('div','',f,'caps');el('span',parts[0].replace(/^[0-9]+ = /,''),c);el('span',parts[parts.length-1].replace(/^[0-9]+ = /,''),c)}})}
+function text(title,tag,req,nosave){var name='q'+(n++);keys.push([name,title]);var l=el('label',title,null,'text'),i=el(tag,'',l);
+  i.name=name;if(tag==='input')i.type='text';i.required=!!req;if(nosave)i.dataset.nosave=1;return i}
+var FIVE=["1","2","3","4","5"],ZERO4=["0","1","2","3","4"],ZERO5=["0","1","2","3","4","5"];
+var AGREE="1 = Strongly disagree · 2 = Disagree · 3 = Neutral · 4 = Agree · 5 = Strongly agree";
+
+/* ---------- questions ---------- */
+step("clip","Before we start","Who you are, and a quick note. Then you're in.","gold");
+el('div',"Taking part is voluntary, and you can close this page at any time before submitting. Your name is needed so we can follow up on the support you ask for. Nothing here will be used for discipline. Your progress is saved as you go (on this device and with the Office of Academic Affairs), so you can come back later. Contact details are only sent when you submit.",null,'note');
+text("A1. Your full name",'input',true).autocomplete='name';
+text("A2. Programme and section",'input',true);
+(function(){var f=el('fieldset'),b=el('div','',f,'opts'),l=el('label','',b);var c=input('checkbox',l,'consent','yes',true);el('span','I have read this and agree to take part',l)})();
+
+step("user","About you","The basics. Quick taps, promise.","orange");
+mc("A3. Age", ["17", "18", "19", "20", "21 or above"]);
+mc("A4. Gender", ["Girl", "Boy", "Non-binary", "Prefer not to say"]);
+mc("A5. Home state", ["Karnataka", "Other South Indian state", "North or East India", "North-East India", "Outside India"]);
+mc("A6. Where do you live during term?", ["With family", "Hostel on campus", "PG or shared flat", "With relatives"]);
+mc("A7. Daily one-way commute", ["Under 30 min", "30–60 min", "1–2 hours", "Over 2 hours"]);
+mc("A8. Board in Class 12", ["Karnataka PUC", "Other State Board", "CBSE", "ICSE-ISC", "IB or Cambridge", "Other"]);
+mc("A9. Medium of instruction in school", ["English", "Kannada", "Hindi"], true);
+mc("A10. Are you the first in your family to attend college?", ["Yes", "No"]);
+mc("A11. How did you get admission?", ["CUET", "KCET", "COMEDK", "University entrance test", "Merit (Class 12 marks)", "Management quota", "Other"]);
+mc("A12. Was this course your first choice?", ["Yes", "No", "Not sure"]);
+text("A12a. If No, which course did you want?",'input');
+mc("A13. Who mainly decided your course?", ["Me", "My parents or family", "Both together", "Others (teacher, counsellor, friends)"]);
+mc("A14. Did you take a drop year or long-term coaching (e.g. JEE, NEET, CA) before joining?", ["No", "Yes, coaching alongside Class 11–12", "Yes, a drop year"]);
+mc("A15. Do you work part-time or help with a family business?", ["No", "Yes, under 10 hours a week", "Yes, 10 hours or more"]);
+mc("A16. Language you are most comfortable expressing feelings in", ["English", "Kannada", "Hindi", "Tamil", "Telugu", "Malayalam"], true);
+
+step("book","Learning & why you're here","How you learn, and what actually got you here. One tap per row.","navy");
+grid("B1. Engagement in learning", AGREE, FIVE, [
+  "B1.1 I attend classes regularly, even when attendance is not being taken.",
+  "B1.2 I pay attention during most of the class.",
+  "B1.3 I finish assignments on time without copying.",
+  "B1.4 I enjoy learning new things in my subjects.",
+  "B1.5 I feel interested in what is taught in class.",
+  "B1.6 I try to connect what I learn in class to real life.",
+  "B1.7 I study or revise outside class even when no exam is near."]);
+grid("B2. Why I am in college: \"I am doing this course because...\"", AGREE, FIVE, [
+  "B2.1 ...I genuinely enjoy the subject.",
+  "B2.2 ...it will help me build the career I want.",
+  "B2.3 ...it will help me get a well-paying job.",
+  "B2.4 ...my family expects me to have a degree.",
+  "B2.5 ...I would feel guilty or ashamed if I did not study.",
+  "B2.6 Honestly, I don't know why I am here; it feels like a waste of time.",
+  "B2.7 I don't see how this course connects to my future."]);
+
+step("sun","Your inner weather","No right answers. Just a quick weather report on how you've been.","aqua");
+grid("B3. Autonomy, competence and connection", AGREE, FIVE, [
+  "B3.1 I feel I have a say in how I learn in college.",
+  "B3.2 I feel pushed into doing things I would not choose.",
+  "B3.3 I feel capable of doing well in my subjects.",
+  "B3.4 I often feel I am not good enough for this course.",
+  "B3.5 I feel close to the people I spend time with in college.",
+  "B3.6 I feel left out or alone in college."]);
+grid("B4. Wellbeing: over the last two weeks...",
+  "0 = At no time · 1 = Some of the time · 2 = Less than half the time · 3 = More than half the time · 4 = Most of the time · 5 = All of the time", ZERO5, [
+  "B4.1 I felt happy and in a positive mood.",
+  "B4.2 I felt calm and at ease.",
+  "B4.3 I felt energetic and active.",
+  "B4.4 I woke up feeling rested.",
+  "B4.5 My days included things that interested me."]);
+grid("B5. Stress: in the last month, how often...",
+  "0 = Never · 1 = Almost never · 2 = Sometimes · 3 = Fairly often · 4 = Very often", ZERO4, [
+  "B5.1 ...did you feel you could not control the important things in your life?",
+  "B5.2 ...did you feel sure you could handle your personal problems?",
+  "B5.3 ...did you feel things were going your way?",
+  "B5.4 ...did you feel problems were piling up too high to manage?"]);
+
+step("campus","Habits, belonging & teaching","Self-control, your place here, and how teaching feels.","violet");
+grid("B6. Self-regulation and persistence", AGREE, FIVE, [
+  "B6.1 I can stop myself from doing something when I know it is wrong.",
+  "B6.2 I often do things on impulse and regret them later.",
+  "B6.3 Fun and distractions often keep me from finishing my work.",
+  "B6.4 I keep working on a goal even when it gets difficult.",
+  "B6.5 I start new goals with excitement but lose interest quickly."]);
+grid("B7. Belonging", AGREE, FIVE, [
+  "B7.1 I feel I am a real part of this university.",
+  "B7.2 At least one teacher here knows me and cares how I am doing.",
+  "B7.3 I am respected by my classmates.",
+  "B7.4 I would recommend this university to a younger friend or cousin."]);
+grid("B8. Satisfaction with teaching and campus", AGREE, FIVE, [
+  "B8.1 Teachers explain concepts clearly.",
+  "B8.2 Teachers use examples, activities or discussion, not only lectures.",
+  "B8.3 Teachers are approachable when I have doubts.",
+  "B8.4 The evaluation process (internals, assignments) is fair and transparent.",
+  "B8.5 The campus offers enough clubs, sports and activities for me.",
+  "B8.6 I know where to go if I need personal or academic help."]);
+
+step("rocket","School → college","From board exams to Bengaluru. How's the jump going?","orange");
+grid("C1. The shift from school to college", AGREE, FIVE, [
+  "C1.1 After years of board exams and entrance coaching, I feel I have earned a break in first year.",
+  "C1.2 College gives me much more freedom than I expected.",
+  "C1.3 I am still figuring out how to manage my time without someone checking on me.",
+  "C1.4 First year feels less important than later years.",
+  "C1.5 I find the level of the subjects much harder than Class 12.",
+  "C1.6 I find the level of the subjects much easier than Class 12, or a repeat of it.",
+  "C1.7 Bengaluru life outside college (friends, cafes, events, travel) takes up a lot of my energy."]);
+grid("C2. Inside the classroom", AGREE, FIVE, [
+  "C2.1 I get bored in most lectures.",
+  "C2.2 I find it hard to stay focused for a full one-hour class.",
+  "C2.3 Many classes are mostly the teacher reading from slides or notes.",
+  "C2.4 I understand most of what is taught in class.",
+  "C2.5 I hesitate to ask questions in class in case others laugh.",
+  "C2.6 I would participate more if classes had activities, discussions or projects.",
+  "C2.7 I use my phone for non-class things during most lectures.",
+  "C2.8 Class rules (attendance, phones, behaviour) are clear and applied fairly."]);
+
+step("chat","Real talk: class chaos","Be honest, we're not taking names. Nothing here is used for discipline.","maroon");
+grid("C3. How often have YOU done these in the last month?",
+  "0 = Never · 1 = Once or twice · 2 = A few times · 3 = Most weeks · 4 = Almost every class", ZERO4, [
+  "C3.1 Talked with friends during the lecture",
+  "C3.2 Came late or left early without permission",
+  "C3.3 Bunked a class while on campus",
+  "C3.4 Marked or asked for proxy attendance",
+  "C3.5 Joined in laughing, comments or noise that disturbed the class",
+  "C3.6 Joked about or mimicked a teacher, in class or online"]);
+boxes("C3.7 When disturbances happen in class, the main reasons are (tick up to three)", [
+  "The topic is boring or feels irrelevant", "The content is too difficult to follow",
+  "The content is too easy or repeated", "Friends start it and it's hard not to join in",
+  "The teacher can't hold the class's attention", "There are no real consequences",
+  "Tiredness or restlessness (after lunch, long days, back-to-back classes)",
+  "Students want attention or to look cool", "Students feel the teacher doesn't respect them"], 3, true);
+mc("C3.8 Compared to other sections or batches, our class is", ["Much calmer", "Slightly calmer", "About the same", "Slightly noisier", "Much noisier"]);
+
+step("compass","Feelings & future","How class feels now, and where you want to be in three years.","navy");
+boxes("C4.1 Which words describe how you usually feel in class? (tick all that apply)",
+  ["Curious", "Excited", "Relaxed", "Bored", "Restless", "Lost or confused", "Anxious", "Frustrated", "Judged", "Disconnected", "Free"]);
+boxes("C4.2 Which of these have affected you this semester? (tick all that apply)", [
+  "Missing home or family", "Pressure from family expectations", "Money worries",
+  "Relationship or friendship problems", "Comparing myself with others on social media",
+  "Not getting enough sleep", "Too much time on phone, gaming or streaming",
+  "Pressure from peers to drink, smoke or vape", "Language or adjustment difficulties (new city, new language)",
+  "Feeling I chose the wrong course", "None of these"]);
+boxes("C5.1 Before joining, what did you expect college to be mostly about? (tick up to two)", [
+  "Learning my subject deeply", "Getting a degree and job", "Freedom and fun",
+  "Making friends and networks", "Finding out what I really want", "Fests, clubs and sports"], 2);
+mc("C5.2 Three years from now, I most want to be", [
+  "Working in a job", "Doing a master's in India", "Studying abroad",
+  "Preparing for a competitive exam (UPSC, CAT, GATE, bank, etc.)",
+  "Running my own startup or joining the family business", "A creator, artist or athlete", "Not decided yet"]);
+grid("C5. Expectations and aspirations", AGREE, FIVE, [
+  "C5.3 I have a clear idea of what I want to do after graduation.",
+  "C5.4 I know what I need to do this year to move towards that goal.",
+  "C5.5 I believe I can reach that goal.",
+  "C5.6 My course is connected to what I want to do in life."]);
+
+step("tool","Build a better first year","Clubs, mentors, workshops. Pick what you'd actually use.","aqua");
+boxes("C6.1 Which activities would you join or lead if the university offered them? (tick all that apply)", [
+  "Sports or fitness", "Music or dance", "Theatre, street play or stand-up", "Art, photography or filmmaking",
+  "Content creation or social media", "Organising fests and events", "Coding, hackathons or tech clubs",
+  "Entrepreneurship or startup cell", "Debate, MUN or quizzing", "NSS, NCC or community service",
+  "Gaming or e-sports"], 0, true);
+mc("C6.2 Would you like a leadership role (class rep, club coordinator, event lead)?", ["Yes", "Maybe", "No"]);
+grid("C7. How useful would each be for you?", "1 = Not useful at all · 5 = Very useful", FIVE, [
+  "C7.1 Extra or bridge classes in subjects I find difficult",
+  "C7.2 A senior student as a peer mentor",
+  "C7.3 A faculty mentor I meet regularly",
+  "C7.4 One-to-one counselling sessions",
+  "C7.5 Group workshops (time management, emotions, relationships, stress)",
+  "C7.6 Expressive arts sessions (music, drama, art, movement)",
+  "C7.7 Yoga, mindfulness or meditation",
+  "C7.8 Real-world projects, industry visits or internships",
+  "C7.9 Career guidance and aptitude testing",
+  "C7.10 More sports, clubs and student-led events"]);
+mc("C7.11 Best time for these", ["During timetable hours", "After classes", "Weekends", "Online"]);
+grid("C8. You and your teachers", AGREE, FIVE, [
+  "C8.1 Most teachers understand students of my generation.",
+  "C8.2 Teachers treat us as adults.",
+  "C8.3 I would behave differently if the class were more interesting.",
+  "C8.4 I would like students to have a say in how classes are run."]);
+
+step("pen","In your own words","The mic is yours. All optional, but this is where the good stuff lives.","violet");
+["What is one thing that would make you look forward to attending class?",
+ "If you were teaching your own class for a day, what would you do differently?",
+ "What do you wish teachers and the university knew about students in your batch?",
+ "Is there anything else you want to tell us?"].forEach(function(t,i){text("C9."+(i+1)+" "+t,'textarea')});
+text("C10 (optional). I would like a counsellor to contact me. Email or phone:",'input',false,true);
+
+/* ---------- stepper ---------- */
+var f=document.getElementById('f'),back=document.getElementById('back'),next=document.getElementById('next'),msg=document.getElementById('msg');
+var at=0,CHEERS=["Nice. Section done","Keep going, you're doing great","Look at you go","Halfway there","Smooth","More than halfway","Nearly there","One section left","Last one. Make it count"];
+var dots=document.getElementById('pDots');steps.forEach(function(){dots.appendChild(document.createElement('i'))});
+function toast(t){var e=document.getElementById('toast');e.textContent=t;e.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(function(){e.classList.remove('show')},1800)}
+function show(i,scroll){
+  tick();tStep=i;
+  at=i;steps.forEach(function(s,j){s.el.classList.toggle('on',j===i);dots.children[j].className=j<i?'done':j===i?'now':''});
+  var a=ACCENTS[steps[i].accent],r=document.documentElement.style;r.setProperty('--accent',a[0]);r.setProperty('--wash',a[1]);
+  document.getElementById('pName').textContent=steps[i].title;
+  document.getElementById('pLabel').textContent=(i+1)+' / '+steps.length;
+  document.getElementById('pFill').style.width=Math.round((i+1)/steps.length*100)+'%';
+  back.style.visibility=i?'visible':'hidden';
+  next.innerHTML=i===steps.length-1?'Submit answers '+icon('send'):'Next '+icon('arrow');
+  msg.classList.remove('show');next.classList.remove('ready');
+  var firstOpen=questions().filter(function(x){return !answered(x)})[0];setActive(firstOpen||null);
+  if(scroll)document.getElementById('survey').scrollIntoView({behavior:'smooth'});
+  localStorage.setItem('ma_step',i);if(typeof SID!=='undefined')pushDraft(true);
+  if(card()){var list=questions();qi=Math.max(0,list.indexOf(firstOpen));renderCard(1,scroll)}
+}
+function validStep(){
+  var bad=null;steps[at].el.querySelectorAll('fieldset,label.text').forEach(function(b){b.classList.remove('bad')});
+  steps[at].el.querySelectorAll('[required]').forEach(function(i){
+    if(!i.validity.valid){var box=i.closest('fieldset,label.text');box.classList.add('bad');bad=bad||box}});
+  if(bad){msg.textContent='A few answers are missing. They are marked in red.';msg.classList.add('show');bad.scrollIntoView({behavior:'smooth',block:'center'})}
+  if(!bad)msg.classList.remove('show');return !bad}
+back.onclick=function(){if(card())prevCard();else show(at-1,true)};
+f.onsubmit=function(e){
+  e.preventDefault();if(card()){nextCard();return}
+  if(!validStep())return;
+  if(at<steps.length-1){cheer(at);return}
+  submit()};
+f.addEventListener('change',function(e){var b=e.target.closest('.bad');if(b&&e.target.validity.valid)b.classList.remove('bad');save();
+  if(e.target.type==='radio'&&e.target.value!=='Other'){var q=e.target.closest('fieldset');
+    if(card()){clearTimeout(nextCard.t);nextCard.t=setTimeout(function(){if(questions()[qi]===q)nextCard()},340)}else advance(q)}});
+f.addEventListener('input',save);
+f.addEventListener('focusin',function(e){var q=e.target.closest('fieldset,label.text');if(q)setActive(q)});
+
+/* ---------- auto-advance: answer one question, glide to the next ---------- */
+function questions(){return [].slice.call(steps[at].el.querySelectorAll('fieldset,label.text'))}
+function answered(q){var req=q.querySelector('[required]');if(!req)return true;return req.type==='radio'?!!q.querySelector(':checked'):req.validity.valid}
+function setActive(q){questions().forEach(function(x){x.classList.toggle('active',x===q)})}
+function advance(from){
+  clearTimeout(advance.t);
+  advance.t=setTimeout(function(){
+    var list=questions(),i=list.indexOf(from),nextQ=null;
+    for(var j=i+1;j<list.length;j++){if(!answered(list[j])){nextQ=list[j];break}}
+    if(!nextQ)for(j=0;j<i;j++){if(!answered(list[j])){nextQ=list[j];break}}
+    if(nextQ){setActive(nextQ);nextQ.scrollIntoView({behavior:'smooth',block:'center'})}
+    else{setActive(null);next.classList.add('ready');next.scrollIntoView({behavior:'smooth',block:'center'})}
+  },280)}
+document.addEventListener('keydown',function(e){
+  if(e.ctrlKey||e.metaKey||e.altKey||/^(INPUT|TEXTAREA)$/.test(e.target.tagName)&&e.target.type!=='radio'&&e.target.type!=='checkbox')return;
+  if(!document.getElementById('cheer').hidden){if(e.key==='Enter'||e.key===' '){e.preventDefault();goNext()}return}
+  var q=card()?questions()[qi]:steps[at].el.querySelector('fieldset.active')||questions().filter(function(x){return !answered(x)&&x.querySelector('[type=radio]')})[0];
+  if(!q||!/^[0-9]$/.test(e.key))return;
+  var r=[].filter.call(q.querySelectorAll('[type=radio]'),function(x){return x.value===e.key})[0];
+  if(r){r.checked=true;r.dispatchEvent(new Event('change',{bubbles:true}))}});
+
+/* ---------- phones: one question at a time, like the RIASEC survey ---------- */
+var CARD=matchMedia('(max-width:720px)'),qi=0;
+function card(){return CARD.matches}
+function renderCard(dir,scroll){
+  var list=questions(),sh=steps[at].el.querySelector('.sheet'),note=sh.querySelector('.note');
+  if(!card()){list.forEach(function(q){q.classList.remove('qhide','qin','qback')});sh.classList.remove('carded');if(note)note.hidden=false;
+    back.style.visibility=at?'visible':'hidden';next.innerHTML=at===steps.length-1?'Submit answers '+icon('send'):'Next '+icon('arrow');return}
+  sh.classList.add('carded');qi=Math.max(0,Math.min(qi,list.length-1));
+  var q=list[qi];
+  list.forEach(function(x,j){x.classList.toggle('qhide',j!==qi);x.classList.remove('qin','qback')});
+  void q.offsetWidth;q.classList.add(dir<0?'qback':'qin');
+  sh.querySelector('.qnum').textContent='Question '+(qi+1)+' of '+list.length;
+  sh.querySelector('.qtrack i').style.width=((qi+1)/list.length*100)+'%';
+  var ctx=sh.querySelector('.qctx');ctx.hidden=!q.dataset.group;
+  if(q.dataset.group){ctx.querySelector('b').textContent=q.dataset.group;ctx.querySelector('span').textContent=q.dataset.help}
+  if(note)note.hidden=qi!==0;
+  setActive(null);
+  back.style.visibility=(at||qi)?'visible':'hidden';
+  next.innerHTML=qi===list.length-1?(at===steps.length-1?'Submit answers '+icon('send'):'Finish section '+icon('check')):'Next '+icon('arrow');
+  if(scroll!==false){var top=sh.getBoundingClientRect().top+scrollY-document.querySelector('.rail').offsetHeight-12;
+    if(Math.abs(scrollY-top)>30)scrollTo({top:top,behavior:'smooth'})}
+}
+function nextCard(){
+  var list=questions(),q=list[qi],ok=answered(q);
+  q.classList.toggle('bad',!ok);
+  if(!ok){msg.textContent='Please answer this one to continue.';msg.classList.add('show');return}
+  msg.classList.remove('show');
+  if(qi<list.length-1){qi++;renderCard(1);save();return}
+  if(!validStep())return;
+  if(at<steps.length-1)cheer(at);else submit()}
+function prevCard(){if(qi>0){qi--;renderCard(-1);return}
+  if(at>0){show(at-1,false);qi=questions().length-1;renderCard(-1)}}
+(CARD.addEventListener?CARD.addEventListener('change',function(){renderCard(0,false)}):CARD.addListener(function(){renderCard(0,false)}));
+
+/* ---------- section complete: "you've done it" screen ---------- */
+var LINES=[[0,"Great start. The hardest part is beginning."],[.3,"You're on a roll. Keep that energy."],[.5,"Halfway there. Seriously, nice work."],[.7,"The finish line is in sight."],[.85,"Almost done. One last push."]];
+function cheer(i){
+  var done=i+1,pct=Math.round(done/steps.length*100),line=LINES[0][1];
+  LINES.forEach(function(l){if(done/steps.length>=l[0])line=l[1]});
+  if(done===steps.length-1)line="Last section next. Finish strong!";
+  var c=document.getElementById('cheer');
+  document.getElementById('cheerDone').textContent='Section '+done+' of '+steps.length+' complete';
+  document.getElementById('cheerTitle').textContent=["You've done it!","Nailed it!","Section cleared!","Brilliant!","Done and dusted!"][i%5];
+  document.getElementById('cheerLine').textContent=line+' '+(steps.length-done)+(steps.length-done===1?' section':' sections')+' to go.';
+  document.getElementById('cheerNext').textContent=steps[i+1].title;
+  document.getElementById('cheerPct').textContent='0%';
+  var arc=document.getElementById('cheerArc');arc.style.transition='none';arc.style.strokeDashoffset=327;
+  c.hidden=false;requestAnimationFrame(function(){requestAnimationFrame(function(){c.classList.add('show');
+    arc.style.transition='stroke-dashoffset 1s cubic-bezier(.2,.8,.2,1)';arc.style.strokeDashoffset=327*(1-pct/100)})});
+  var n=0,t0=performance.now();(function count(t){n=Math.min(pct,Math.round((t-t0)/1000*pct));document.getElementById('cheerPct').textContent=n+'%';if(n<pct&&!c.hidden)requestAnimationFrame(count)})(t0);
+  burst();document.getElementById('cheerGo').focus({preventScroll:true});
+  clearTimeout(cheer.t);cheer.t=setTimeout(goNext,3200)}
+function goNext(){clearTimeout(cheer.t);var c=document.getElementById('cheer');if(c.hidden)return;
+  c.classList.remove('show');setTimeout(function(){c.hidden=true},250);show(at+1,true)}
+document.getElementById('cheerGo').onclick=goNext;
+function burst(){if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  var c=['#ff5400','#f6c200','#0b1f3a','#0e8f96','#5b3df5'];
+  for(var i=0;i<36;i++){var p=document.createElement('i');p.className='spark';var a=Math.random()*Math.PI*2,d=120+Math.random()*160;
+    p.style.setProperty('--x',Math.cos(a)*d+'px');p.style.setProperty('--y',Math.sin(a)*d+'px');p.style.background=c[i%c.length];
+    document.getElementById('cheer').appendChild(p);setTimeout(p.remove.bind(p),1100)}}
+
+/* ---------- draft saved on this device (name & contact are never saved) ---------- */
+function save(){var d={};[].forEach.call(f.elements,function(i){if(!i.name||i.dataset.nosave)return;
+  if((i.type==='radio'||i.type==='checkbox')){if(i.checked)(d[i.name]=d[i.name]||[]).push(i.value)}else if(i.value)d[i.name]=[i.value]});
+  localStorage.setItem('ma_draft',JSON.stringify(d))}
+function restore(){try{var d=JSON.parse(localStorage.getItem('ma_draft')||'{}')}catch(e){return}
+  [].forEach.call(f.elements,function(i){var v=d[i.name];if(!v)return;
+    if(i.type==='radio'||i.type==='checkbox')i.checked=v.indexOf(i.value)>-1;else i.value=v[0]})}
+/* ---------- capture: session id, time per section, autosave to the server ---------- */
+function uid(){return (window.crypto&&crypto.randomUUID)?crypto.randomUUID():'s'+Date.now().toString(36)+Math.random().toString(36).slice(2,12)}
+var SID=localStorage.getItem('ma_sid')||uid(),STARTED=localStorage.getItem('ma_started')||new Date().toISOString();
+localStorage.setItem('ma_sid',SID);localStorage.setItem('ma_started',STARTED);
+var SECS;try{SECS=JSON.parse(localStorage.getItem('ma_secs')||'[]')}catch(e){SECS=[]}
+var tEnter=Date.now(),tStep=null;
+function tick(){if(tStep!==null&&!document.hidden){SECS[tStep]=(SECS[tStep]||0)+Math.min(900,Math.round((Date.now()-tEnter)/1000))}
+  tEnter=Date.now();localStorage.setItem('ma_secs',JSON.stringify(SECS))}
+function collect(forServerDraft){var d=new FormData(f);
+  return keys.map(function(k){var el=f.querySelector('[name="'+k[0]+'"]'),box=el&&el.closest('fieldset,label.text');
+    if(forServerDraft&&el&&el.dataset.nosave)return null;
+    return{q:k[1],a:d.getAll(k[0]).map(function(v){return v==='Other'&&d.get(k[0]+'_other')?'Other: '+d.get(k[0]+'_other'):v}).join('; '),
+      t:el?(el.type==='radio'||el.type==='checkbox'?el.type:'text'):'',g:(box&&box.dataset.group)||''}}).filter(Boolean)}
+function clientInfo(){return{tz:(Intl.DateTimeFormat().resolvedOptions().timeZone||''),lang:navigator.language||'',screen:screen.width+'x'+screen.height,mobile:card()}}
+function draftBody(){return JSON.stringify({sid:SID,step:at,answers:collect(true),started_at:STARTED,client:clientInfo()})}
+var sent=false;
+function pushDraft(now){clearTimeout(pushDraft.t);if(sent)return;
+  if(!now){pushDraft.t=setTimeout(function(){pushDraft(true)},2000);return}
+  fetch('/api/drafts',{method:'POST',headers:{'Content-Type':'application/json'},body:draftBody(),keepalive:true}).catch(function(){})}
+function beacon(){if(sent)return;tick();
+  if(navigator.sendBeacon)navigator.sendBeacon('/api/drafts',new Blob([draftBody()],{type:'text/plain'}));else pushDraft(true)}
+f.addEventListener('change',function(){pushDraft()});f.addEventListener('input',function(){pushDraft()});
+document.addEventListener('visibilitychange',function(){if(document.hidden)beacon();else tEnter=Date.now()});
+addEventListener('pagehide',beacon);
+
+restore();
+var saved=+localStorage.getItem('ma_step')||0;show(saved<steps.length?saved:0,false);pushDraft(true);
+
+/* ---------- submit ---------- */
+function submit(){
+  tick();clearTimeout(pushDraft.t);
+  var body={sid:SID,answers:collect(false),started_at:STARTED,section_seconds:steps.map(function(_,j){return SECS[j]||0}),client:clientInfo()};
+  next.disabled=true;next.textContent='Sending…';
+  fetch('/api/responses',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+    .then(function(r){if(!r.ok)throw r;sent=true;
+      ['ma_draft','ma_step','ma_sid','ma_started','ma_secs'].forEach(function(k){localStorage.removeItem(k)});
+      document.querySelector('.rail').remove();
+      document.documentElement.style.setProperty('--accent','#ff5400');
+      f.innerHTML='<div class="sheet done"><div class="step-head" style="display:block"><div class="ico">'+icon('check')+'</div></div><h2>All 10 sections.<br>Done!</h2><p>Your answers have been recorded. They will help shape first year for you and the batches after you.</p><p><a class="btn ghost" href="/">Back to home</a></p></div>';
+      scrollTo({top:document.querySelector('main').offsetTop-20,behavior:'smooth'});confetti()})
+    .catch(function(){next.disabled=false;next.innerHTML='Submit answers '+icon('send');msg.textContent='Your answers were not sent. Check your connection and press Submit again.';msg.classList.add('show')})}
+function confetti(){if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  var c=['#ff5400','#f6c200','#0b1f3a','#8a1c2b','#0e8f96','#5b3df5'];
+  for(var i=0;i<120;i++){var p=document.createElement('div');p.className='confetti';p.style.left=Math.random()*100+'vw';
+    p.style.background=c[i%c.length];p.style.animationDuration=(2+Math.random()*2)+'s';p.style.animationDelay=Math.random()*.6+'s';
+    document.body.appendChild(p);setTimeout(p.remove.bind(p),5000)}}
+</script>
+</body></html>
