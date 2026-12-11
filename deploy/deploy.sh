@@ -22,7 +22,11 @@ if [ ! -f .env ]; then
   exit 1
 fi
 chmod 600 .env
-grep -q '^SECRET_KEY=.\+' .env || { echo "!! Set SECRET_KEY in .env"; exit 1; }
+if ! grep -q '^SECRET_KEY=.\+' .env; then
+  echo "→ creating SECRET_KEY in .env"
+  sed -i "s|^SECRET_KEY=.*|SECRET_KEY=$(python3 -c 'import secrets;print(secrets.token_urlsafe(48))')|" .env
+fi
+grep -q '^ADMIN_PASSWORD=.\+' .env || echo "   note: ADMIN_PASSWORD is empty in .env, so no admin account will be created"
 grep -q '^MONGO_URI=.\+' .env  || { echo "!! Set MONGO_URI in .env"; exit 1; }
 
 echo "→ system packages"
@@ -78,7 +82,11 @@ if [ -n "$DOMAIN" ]; then
     exit 1
   fi
   systemctl reload nginx
-  if [ ! -d /etc/letsencrypt/live/$DOMAIN ]; then
+  if [ -d /etc/letsencrypt/live/$DOMAIN ] && ! grep -q "listen 443" /etc/nginx/sites-available/$DOMAIN; then
+    echo "→ attaching the existing HTTPS certificate"
+    certbot install --nginx --cert-name "$DOMAIN" --redirect --non-interactive
+    nginx -t && systemctl reload nginx
+  elif [ ! -d /etc/letsencrypt/live/$DOMAIN ]; then
     echo "→ HTTPS certificate (Let's Encrypt)"
     if [ -n "$EMAIL" ]; then MAILOPT=(-m "$EMAIL"); else MAILOPT=(--register-unsafely-without-email); fi
     certbot --nginx -d "$DOMAIN" --non-interactive --agree-tos --redirect "${MAILOPT[@]}" \
