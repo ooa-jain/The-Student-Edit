@@ -302,7 +302,7 @@ function show(i,scroll){
   var firstOpen=questions().filter(function(x){return !answered(x)})[0];setActive(firstOpen||null);
   if(scroll)document.getElementById('survey').scrollIntoView({behavior:'smooth'});
   localStorage.setItem('ma_step',i);if(typeof SID!=='undefined')pushDraft(true);
-  if(card()){var list=questions();qi=Math.max(0,list.indexOf(firstOpen));renderCard(1,scroll)}
+  if(CARD.matches){var list=questions();qi=Math.max(0,list.indexOf(firstOpen));renderCard(1,scroll)}
 }
 function validStep(){
   var bad=null;steps[at].el.querySelectorAll('fieldset,label.text').forEach(function(b){b.classList.remove('bad')});
@@ -310,7 +310,7 @@ function validStep(){
     if(!i.validity.valid){var box=i.closest('fieldset,label.text');box.classList.add('bad');bad=bad||box}});
   if(bad){msg.textContent='A few answers are missing. They are marked in red.';msg.classList.add('show');bad.scrollIntoView({behavior:'smooth',block:'center'})}
   if(!bad)msg.classList.remove('show');return !bad}
-back.onclick=function(){if(card())prevCard();else show(at-1,true)};
+back.onclick=function(){if(card())prevCard();else if(at>0)show(at-1,true)};
 f.onsubmit=function(e){
   e.preventDefault();if(card()){nextCard();return}
   if(!validStep())return;
@@ -345,7 +345,7 @@ document.addEventListener('keydown',function(e){
 
 /* ---------- phones: one question at a time, like the RIASEC survey ---------- */
 var CARD=matchMedia('(max-width:720px)'),qi=0;
-function card(){return CARD.matches}
+function card(){return CARD.matches&&at!==0} /* section 1 stays one page */
 function renderCard(dir,scroll){
   var list=questions(),sh=steps[at].el.querySelector('.sheet'),note=sh.querySelector('.note');
   if(!card()){list.forEach(function(q){q.classList.remove('qhide','qin','qback')});sh.classList.remove('carded');if(note)note.hidden=false;
@@ -424,7 +424,7 @@ function collect(forServerDraft){var d=new FormData(f);
     if(forServerDraft&&el&&el.dataset.nosave)return null;
     return{q:k[1],a:d.getAll(k[0]).map(function(v){return v==='Other'&&d.get(k[0]+'_other')?'Other: '+d.get(k[0]+'_other'):v}).join('; '),
       t:el?(el.type==='radio'||el.type==='checkbox'?el.type:'text'):'',g:(box&&box.dataset.group)||''}}).filter(Boolean)}
-function clientInfo(){return{tz:(Intl.DateTimeFormat().resolvedOptions().timeZone||''),lang:navigator.language||'',screen:screen.width+'x'+screen.height,mobile:card()}}
+function clientInfo(){return{tz:(Intl.DateTimeFormat().resolvedOptions().timeZone||''),lang:navigator.language||'',screen:screen.width+'x'+screen.height,mobile:CARD.matches}}
 function draftBody(){return JSON.stringify({sid:SID,step:at,answers:collect(true),started_at:STARTED,client:clientInfo()})}
 var sent=false;
 function pushDraft(now){clearTimeout(pushDraft.t);if(sent)return;
