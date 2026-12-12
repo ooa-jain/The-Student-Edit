@@ -1,0 +1,206 @@
+"""Live insights: one aggregate, anonymous summary of every submitted response.
+
+Shown in the admin portal (Insights tab) and, read-only, on a share link
+/insights/<token> that an admin can create, copy and switch off.
+Never contains names, programmes, contact details, free text or gender.
+"""
+from __future__ import annotations
+
+import secrets
+import statistics
+import time
+from collections import Counter, defaultdict
+from datetime import datetime, timedelta, timezone
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import FileResponse
+
+from . import config, questions as Q
+from .db import audit, get_db, now
+from .security import client_ip, current_user, require_role_admin
+
+IST = config.IST
+admin_router = APIRouter(prefix="/api/admin/insights")
+public_router = APIRouter()
+
+# Positively worded 1–5 agreement items (same set as the management dashboard).
+INDICATORS = [
+    ("B1.4", "Enjoy learning their subjects"),
+    ("B1.6", "Connect learning to real life"),
+    ("B3.3", "Feel capable academically"),
+    ("B7.2", "A teacher knows and cares about them"),
+    ("B8.1", "Teachers explain concepts clearly"),
+    ("B8.3", "Teachers are approachable"),
+    ("C2.4", "Understand most of what is taught"),
+    ("C2.6", "Would join in more with activities"),
+    ("C5.5", "Believe they can reach their goal"),
+    ("C5.6", "Course connects to their future"),
+]
+BELONGING = [("B7.1", "Feel part of the university"), ("B7.3", "Respected by classmates"),
+             ("B7.4", "Would recommend JAIN"), ("B3.5", "Feel close to people here")]
+SUPPORTS = [
+    ("C7.1", "Bridge classes"), ("C7.2", "Senior peer mentor"), ("C7.3", "Faculty mentor"),
+    ("C7.4", "One-to-one counselling"), ("C7.5", "Life-skills workshops"), ("C7.6", "Expressive arts"),
+    ("C7.7", "Yoga & mindfulness"), ("C7.8", "Projects, visits, internships"), ("C7.9", "Career guidance"),
+    ("C7.10", "Sports, clubs, events"),
+]
+FIRST_CHOICE, DECIDED, LIVING, FUTURE = "A12", "A13", "A6", "C5.2"
+FEELINGS, PRESSURES, ACTIVITIES, DISRUPT = "C4.1", "C4.2", "C6.1", "C3.7"
+WELLBEING = ["B4.1", "B4.2", "B4.3", "B4.4", "B4.5"]          # WHO-5 style, 0–5 each
+STRESS, STRESS_REVERSED = ["B5.1", "B5.2", "B5.3", "B5.4"], {"B5.2", "B5.3"}  # PSS-4, 0–4
+
+_cache: dict = {"at": 0.0, "data": None}
+CACHE_SECONDS = 20
+
+
+def _get(amap: dict, code: str) -> str:
+    return (amap.get(Q.key_of(code)) or "").strip()
+
+
+def _counts(c: Counter, order: list[str] | None = None, top: int | None = None):
+    items = [(k, c[k]) for k in order if c.get(k)] + [(k, v) for k, v in c.most_common() if k not in order] \
+        if order else c.most_common()
+    return [{"label": k, "count": v} for k, v in (items[:top] if top else items)]
+
+
+def _mean(vals):
+    return round(statistics.fmean(vals), 2) if vals else None
+
+
+async def build() -> dict:
+    db = get_db()
+    nums: dict[str, list[float]] = defaultdict(list)
+    single = {c: Counter() for c in (FIRST_CHOICE, DECIDED, LIVING, FUTURE, "A10")}
+    multi = {c: Counter() for c in (FEELINGS, PRESSURES, ACTIVITIES, DISRUPT)}
+    who5, pss, durations, daily = [], [], [], Counter()
+    total = 0
+    async for r in db.responses.find({}, {"answers_map": 1, "duration_s": 1, "submitted_at": 1}):
+        total += 1
+        amap = r.get("answers_map") or {}
+        for k, v in amap.items():
+            if "_" in k:
+                n = Q.number(v)
+                if n is not None:
+                    nums[k.replace("_", ".")].append(n)
+        for c, cnt in single.items():
+            v = _get(amap, c)
+            if v:
+                cnt[v] += 1
+        for c, cnt in multi.items():
+            for v in _get(amap, c).split("; "):
+                if v and not v.startswith("Other"):
+                    cnt[v] += 1
+        w = [Q.number(_get(amap, c)) for c in WELLBEING]
+        if all(x is not None for x in w):
+            who5.append(sum(w) * 4)
+        s = [Q.number(_get(amap, c)) for c in STRESS]
+        if all(x is not None for x in s):
+            pss.append(sum(4 - x if c in STRESS_REVERSED else x for c, x in zip(STRESS, s)))
+        if r.get("duration_s"):
+            durations.append(r["duration_s"] / 60)
+        if isinstance(r.get("submitted_at"), datetime):
+            dt = r["submitted_at"] if r["submitted_at"].tzinfo else r["submitted_at"].replace(tzinfo=timezone.utc)
+            daily[dt.astimezone(IST).strftime("%Y-%m-%d")] += 1
+
+    started = await db.drafts.count_documents({})
+    unfinished = await db.drafts.count_documents({"submitted": {"$ne": True}})
+    counsellor = await db.responses.count_documents({"support.requested": True})
+    first_yes = single[FIRST_CHOICE].get("Yes", 0)
+    fc_n = sum(single[FIRST_CHOICE].values())
+    days = [(datetime.now(IST) - timedelta(days=i)).strftime("%Y-%m-%d") for i in range(29, -1, -1)]
+    last7 = sum(daily.get(d, 0) for d in days[-7:])
+
+    def scale(items):
+        return [{"code": c, "label": lbl, "mean": _mean(nums.get(c, [])), "n": len(nums.get(c, []))} for c, lbl in items]
+
+    return {
+        "updated_at": now().astimezone(IST).isoformat(),
+        "academic_year": config.ACADEMIC_YEAR,
+        "kpis": {
+            "responses": total, "last7": last7,
+            "first_choice": first_yes, "first_choice_pct": round(first_yes / fc_n * 100, 1) if fc_n else None,
+            "counsellor": counsellor, "counsellor_pct": round(counsellor / total * 100, 1) if total else None,
+            "unfinished": unfinished, "started": started,
+            "finish_rate": round((started - unfinished) / started * 100) if started else None,
+            "median_minutes": round(statistics.median(durations), 1) if durations else None,
+            "first_gen_pct": round(single["A10"].get("Yes", 0) / sum(single["A10"].values()) * 100)
+            if sum(single["A10"].values()) else None,
+        },
+        "first_choice": _counts(single[FIRST_CHOICE], ["Yes", "Not sure", "No"]),
+        "indicators": scale(INDICATORS),
+        "belonging": scale(BELONGING),
+        "supports": sorted(scale(SUPPORTS), key=lambda x: -(x["mean"] or 0)),
+        "wellbeing": {"mean": round(statistics.fmean(who5)) if who5 else None, "n": len(who5),
+                      "low_pct": round(sum(1 for x in who5 if x < 50) / len(who5) * 100) if who5 else None},
+        "stress": {"mean": _mean(pss), "n": len(pss),
+                   "high_pct": round(sum(1 for x in pss if x >= 10) / len(pss) * 100) if pss else None},
+        "feelings": _counts(multi[FEELINGS], top=11),
+        "pressures": _counts(multi[PRESSURES], top=8),
+        "activities": _counts(multi[ACTIVITIES], top=8),
+        "disruption": _counts(multi[DISRUPT], top=5),
+        "future": _counts(single[FUTURE]),
+        "decided": _counts(single[DECIDED]),
+        "living": _counts(single[LIVING]),
+        "daily": [{"date": d, "count": daily.get(d, 0)} for d in days],
+    }
+
+
+async def cached() -> dict:
+    if not _cache["data"] or time.time() - _cache["at"] > CACHE_SECONDS:
+        _cache["data"], _cache["at"] = await build(), time.time()
+    return _cache["data"]
+
+
+def _share_url(request: Request, token: str) -> str:
+    return str(request.base_url).rstrip("/") + "/insights/" + token
+
+
+async def _active_share():
+    return await get_db().shares.find_one({"kind": "insights", "active": True}, sort=[("created_at", -1)])
+
+
+# ---------------------------------------------------------------- admin
+@admin_router.get("")
+async def admin_insights(request: Request, user=Depends(current_user)):
+    data = await build()
+    _cache["data"], _cache["at"] = data, time.time()
+    s = await _active_share()
+    return {**data, "share": {"url": _share_url(request, s["token"]), "created_at": s["created_at"].isoformat(),
+                              "created_by": s.get("created_by")} if s else None}
+
+
+@admin_router.post("/share")
+async def create_share(request: Request, user=Depends(require_role_admin)):
+    db = get_db()
+    await db.shares.update_many({"kind": "insights", "active": True}, {"$set": {"active": False, "ended_at": now()}})
+    token = secrets.token_urlsafe(18)
+    await db.shares.insert_one({"kind": "insights", "token": token, "active": True,
+                                "created_at": now(), "created_by": user["username"]})
+    await audit(user["username"], "share_link_created", "insights", client_ip(request))
+    return {"url": _share_url(request, token)}
+
+
+@admin_router.delete("/share")
+async def end_share(request: Request, user=Depends(require_role_admin)):
+    res = await get_db().shares.update_many({"kind": "insights", "active": True},
+                                            {"$set": {"active": False, "ended_at": now()}})
+    await audit(user["username"], "share_link_ended", "insights", client_ip(request))
+    return {"ended": res.modified_count}
+
+
+# ---------------------------------------------------------------- public, read-only
+async def _check(token: str):
+    if len(token) > 64 or not await get_db().shares.find_one({"kind": "insights", "token": token, "active": True}):
+        raise HTTPException(404, "This link is not active. Ask the Office of Academic Affairs for a new one.")
+
+
+@public_router.get("/insights/{token}", include_in_schema=False)
+async def shared_page(token: str):
+    await _check(token)
+    return FileResponse(config.STATIC_DIR / "insights.html")
+
+
+@public_router.get("/api/insights/{token}")
+async def shared_data(token: str):
+    await _check(token)
+    return await cached()

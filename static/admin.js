@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
-  var ME = null, TAB = 'dash', RPAGE = 1, APAGE = 1, QLOADED = false;
+  var ME = null, TAB = 'ins', RPAGE = 1, APAGE = 1, QLOADED = false;
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -56,14 +56,61 @@
     TAB = t;
     document.querySelectorAll('#tabs button').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === t); });
     document.querySelectorAll('[data-view]').forEach(function (s) { s.hidden = s.dataset.view !== t; });
-    $('filters').hidden = ['users', 'audit', 'acct', 'drafts', 'supp'].indexOf(t) > -1;
-    ({ dash: loadDash, resp: loadResp, ques: loadQuestions, supp: loadSupport, drafts: loadDrafts, users: loadUsers, audit: loadAudit }[t] || function () {})();
+    $('filters').hidden = ['ins', 'users', 'audit', 'acct', 'drafts', 'supp'].indexOf(t) > -1;
+    ({ ins: loadInsights, dash: loadDash, resp: loadResp, ques: loadQuestions, supp: loadSupport, drafts: loadDrafts, users: loadUsers, audit: loadAudit }[t] || function () {})();
   }
 
   function bar(label, val, max, shown, color) {
     var pct = max ? Math.round(val / max * 100) : 0;
     return '<div class="bar"><span class="lbl" title="' + esc(label) + '">' + esc(label) + '</span><span class="trk"><i style="width:' + pct + '%' +
       (color ? ';background:' + color : '') + '"></i></span><span class="val">' + esc(shown == null ? val : shown) + '</span></div>';
+  }
+
+  /* ---------------- insights + share link ---------------- */
+  var INS_TIMER = null;
+  function loadInsights() {
+    api('/insights').then(function (d) {
+      Insights.render($('insOut'), d);
+      shareBar(d.share);
+    }).catch(function (e) { $('insOut').innerHTML = '<div class="ins-empty">' + esc(e.message) + '</div>'; });
+    clearInterval(INS_TIMER);
+    INS_TIMER = setInterval(function () {
+      if (TAB === 'ins' && !document.hidden && !$('appView').hidden) api('/insights').then(function (d) { Insights.render($('insOut'), d); }).catch(function () {});
+    }, 60000);
+  }
+  function copyText(t) {
+    if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(t);
+    var i = document.createElement('textarea'); i.value = t; document.body.appendChild(i); i.select();
+    try { document.execCommand('copy'); } finally { i.remove(); }
+    return Promise.resolve();
+  }
+  function shareBar(s) {
+    if (s) s = { url: location.origin + new URL(s.url).pathname };   // the address the admin is really using (behind nginx/Cloudflare)
+    var el = $('shareBar'), admin = ME && ME.role === 'admin';
+    var ic = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5.5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="18.5" r="2.5"/><path d="m8.2 10.8 7.6-4.1M8.2 13.2l7.6 4.1"/></svg>';
+    if (s) {
+      el.innerHTML = '<span class="t">' + ic + 'Share link on</span><input id="shareUrl" readonly value="' + esc(s.url) + '" aria-label="Share link">' +
+        '<button class="btn small" id="shareCopy" type="button">Copy link</button>' +
+        '<a class="btn small ghost" href="' + esc(s.url) + '" target="_blank" rel="noopener">Open</a>' +
+        (admin ? '<button class="btn small ghost" id="shareNew" type="button">New link</button><button class="btn small ghost" id="shareOff" type="button">Turn off</button>' : '');
+      $('shareCopy').onclick = function () { copyText(s.url).then(function () { toast('Link copied. Anyone with it can see this anonymous summary.'); }); };
+      $('shareUrl').onclick = function () { this.select(); };
+    } else {
+      el.innerHTML = '<span class="t">' + ic + 'Share analysis</span><span class="muted">' +
+        (admin ? 'Create a read-only link to this live, anonymous summary. No names, contacts or written answers are included. You can turn it off any time.'
+               : 'No share link yet. Ask an admin to create one.') + '</span>' +
+        (admin ? '<button class="btn small" id="shareNew" type="button">Create share link</button>' : '');
+    }
+    if ($('shareNew')) $('shareNew').onclick = function () {
+      if (s && !confirm('Make a new link? The current link will stop working.')) return;
+      api('/insights/share', { method: 'POST' }).then(function (r) {
+        shareBar({ url: r.url }); copyText(r.url).then(function () { toast('Share link created and copied'); });
+      }).catch(function (e) { toast(e.message); });
+    };
+    if ($('shareOff')) $('shareOff').onclick = function () {
+      if (!confirm('Turn off the share link? Anyone who has it will no longer see the analysis.')) return;
+      api('/insights/share', { method: 'DELETE' }).then(function () { shareBar(null); toast('Share link turned off'); }).catch(function (e) { toast(e.message); });
+    };
   }
 
   /* ---------------- dashboard ---------------- */

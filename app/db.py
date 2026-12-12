@@ -62,6 +62,7 @@ async def _ensure_indexes():
     await d.questions.create_index("code", unique=True)
     await d.users.create_index("username", unique=True)
     await d.audit.create_index("at")
+    await d.shares.create_index("token", unique=True)
 
 
 async def _bootstrap_admin():

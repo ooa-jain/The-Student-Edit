@@ -125,6 +125,29 @@ def test_admin_flow(client):
     assert {"delete_response", "export_xlsx", "support_update", "login_failed"} <= set(actions)
 
 
+def test_insights_and_share_link(client):
+    client.post("/api/admin/logout")
+    assert client.get("/api/admin/insights").status_code == 401
+    assert client.get("/insights/not-a-real-token").status_code == 404
+    assert login(client, pw="Better123pass").status_code == 200
+    d = client.get("/api/admin/insights").json()
+    assert d["kpis"]["responses"] >= 1 and d["share"] is None
+    assert any(f["label"] == "Curious" for f in d["feelings"])
+    assert client.post("/api/admin/insights/share").status_code == 403          # needs our header
+    url = client.post("/api/admin/insights/share", headers=H).json()["url"]
+    token = url.rsplit("/", 1)[1]
+    assert client.get("/api/admin/insights").json()["share"]["url"] == url
+    client.post("/api/admin/logout")
+    assert client.get(f"/insights/{token}").status_code == 200
+    pub = client.get(f"/api/insights/{token}")
+    assert pub.status_code == 200 and "share" not in pub.json()
+    text = pub.text.lower()
+    assert "asha" not in text and "example.com" not in text and "bcom" not in text and "\"projects\"" not in text
+    login(client, pw="Better123pass")
+    assert client.delete("/api/admin/insights/share", headers=H).json()["ended"] == 1
+    assert client.get(f"/api/insights/{token}").status_code == 404
+
+
 def test_login_lockout(client):
     client.post("/api/admin/logout")
     for _ in range(6):

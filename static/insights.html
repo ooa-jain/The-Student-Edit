@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Student Voice · Live insights · JAIN</title>
+<link rel="icon" href="/static/img/jain-logo.png">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,500..800&family=DM+Sans:opsz,wght@9..40,400..700&family=IBM+Plex+Mono:wght@400;600;700&family=Source+Serif+4:opsz,wght@8..60,600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/static/insights.css">
+</head><body class="ins-page">
+<header class="brandbar"><div class="wrap wide">
+  <span class="brand"><img src="/static/img/jain-logo.png" alt="JAIN (Deemed-to-be University)">
+    <span class="brand-text"><span class="brand-title">The Student Edit</span><span class="brand-sub">Office of Academic Affairs</span></span></span>
+  <span class="tag">Shared view · read only</span>
+</div></header>
+<main class="wrap wide" id="out"><div class="ins-empty">Loading the latest numbers…</div></main>
+<script src="/static/insights.js"></script>
+<script>
+(function () {
+  var token = location.pathname.split('/').pop(), out = document.getElementById('out');
+  var lede = 'How first-year students at JAIN feel about learning, teaching, wellbeing and what comes next. Updates on its own as new responses come in.';
+  function load() {
+    fetch('/api/insights/' + encodeURIComponent(token), { cache: 'no-store' })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function (d) { Insights.render(out, d, { lede: lede }); })
+      .catch(function () {
+        out.innerHTML = '<div class="ins-empty">This link is no longer active. Ask the Office of Academic Affairs for a new one.</div>';
+        clearInterval(timer);
+      });
+  }
+  var timer = setInterval(function () { if (!document.hidden) load(); }, 60000);
+  load();
+})();
+</script>
+</body></html>
