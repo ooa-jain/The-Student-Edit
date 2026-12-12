@@ -13,10 +13,10 @@ from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import FileResponse
 
 from . import config, questions as Q
 from .db import audit, get_db, now
+from .pages import page
 from .security import client_ip, current_user, require_role_admin
 
 IST = config.IST
@@ -197,7 +197,7 @@ async def _check(token: str):
 @public_router.get("/insights/{token}", include_in_schema=False)
 async def shared_page(token: str):
     await _check(token)
-    return FileResponse(config.STATIC_DIR / "insights.html")
+    return page("insights.html")
 
 
 @public_router.get("/api/insights/{token}")

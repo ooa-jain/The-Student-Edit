@@ -8,11 +8,12 @@ import secrets
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
 from . import admin, config, db, insights, public
+from .pages import page
 
 if not config.SECRET_KEY:
     print("!! SECRET_KEY is empty: using a random one, so admin sign-ins reset when the server restarts")
@@ -52,17 +53,17 @@ app.include_router(insights.public_router)
 
 @app.get("/", include_in_schema=False)
 async def home():
-    return FileResponse(config.STATIC_DIR / "index.html")
+    return page("index.html")
 
 
 @app.get("/survey", include_in_schema=False)
 async def survey_page():
-    return FileResponse(config.STATIC_DIR / "survey.html")
+    return page("survey.html")
 
 
 @app.get(config.ADMIN_PATH, include_in_schema=False)
 async def admin_page():
-    return FileResponse(config.STATIC_DIR / "admin.html")
+    return page("admin.html")
 
 
 @app.get("/healthz", include_in_schema=False)
