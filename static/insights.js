@@ -2,7 +2,7 @@
    Insights.render(container, data) — all text is escaped before it goes into HTML. */
 (function () {
   'use strict';
-  var VIEW = 'overview';
+  var VIEW = 'overview', QLIST = null, QCODE = null;
   var POSITIVE = { Curious: 1, Excited: 1, Relaxed: 1, Free: 1 };
   var IC = {
     users: '<path d="M16 19v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 17.5V19"/><circle cx="10" cy="7.5" r="3.5"/><path d="M20 19v-1.5a3.5 3.5 0 0 0-2.5-3.35M15.5 4.2a3.5 3.5 0 0 1 0 6.6"/>',
@@ -138,7 +138,63 @@
         card('s4', 'Why class gets disrupted', 'Top reasons students gave', countBars(d.disruption, n, 'var(--maroon)')) + '</div>';
     }
   };
-  var TABS = [['overview', 'Overview'], ['wellbeing', 'Wellbeing'], ['support', 'Support & future']];
+  VIEWS.question = function () {
+    return '<div class="ins-card s12 ins-q"><div class="ins-q-top"><label><span>Question</span><select id="insQSel" aria-label="Question"><option>Loading…</option></select></label>' +
+      '<div class="ins-q-nav"><button type="button" class="btn small ghost" id="insQPrev" aria-label="Previous question">&larr; Prev</button>' +
+      '<button type="button" class="btn small" id="insQNext" aria-label="Next question">Next &rarr;</button></div></div><div id="insQOut"><div class="ins-empty">Loading…</div></div></div>';
+  };
+  function section(q) {
+    if (q.group) return q.group;
+    var b = q.code.charAt(0) === 'A' ? 'About you' : q.code.split('.')[0];
+    return { C3: 'Real talk: class chaos', C4: 'Feelings', C5: 'Future', C6: 'Activities & leadership', C7: 'Support' }[b] || b;
+  }
+  function showQuestion(el, opts) {
+    var out = el.querySelector('#insQOut');
+    out.innerHTML = '<div class="ins-empty">Loading…</div>';
+    opts.api('/questions/' + encodeURIComponent(QCODE)).then(function (q) {
+      if (!el.querySelector('#insQOut')) return;
+      var base = q.multi ? q.responses : q.answered, top2 = null, stat;
+      if (q.mean != null && q.options.length > 2) {
+        var last = q.options.slice(-2).reduce(function (a, o) { return a + o.count; }, 0);
+        top2 = base ? Math.round(last / base * 100) : 0;
+      }
+      stat = q.mean != null
+        ? '<b>' + q.mean.toFixed(2) + '</b><span>average out of ' + q.scale_max + '</span>' + (top2 != null ? '<em>' + top2 + '% chose ' + esc(q.options[q.options.length - 2].label) + ' or ' + esc(q.options[q.options.length - 1].label) + '</em>' : '')
+        : '<b>' + (q.options[0] ? Math.round(q.options[0].count / (base || 1) * 100) + '%' : '–') + '</b><span>' + (q.options[0] ? 'chose ' + esc(q.options[0].label) : 'no answers yet') + '</span>';
+      out.innerHTML = '<div class="ins-q-body"><div class="ins-q-stat"><small>' + esc(q.code) + ' · ' + esc(section(q)) + '</small><h2>' + esc(q.text) + '</h2>' + stat +
+        '<p>' + q.answered + ' of ' + q.responses + ' students answered' + (q.multi ? ' · they could pick more than one, so shares add up to more than 100%' : '') + '</p></div>' +
+        '<div class="ins-q-bars">' + (q.options.length ? countBars(q.options, base, q.mean != null ? 'var(--navy)' : 'var(--orange)') : '<p class="sub">No answers yet.</p>') + '</div></div>';
+      out.querySelectorAll('.ins-bar').forEach(function (b) { b.querySelector('.l').style.whiteSpace = 'normal'; });
+      animate(out);
+    }).catch(function (e) { out.innerHTML = '<div class="ins-empty">' + esc(e.message || 'Could not load this question') + '</div>'; });
+  }
+  function initQuestions(el, opts) {
+    var sel = el.querySelector('#insQSel');
+    var go = function (dir) {
+      var i = QLIST.map(function (q) { return q.code; }).indexOf(QCODE) + dir;
+      if (i < 0 || i >= QLIST.length) return;
+      QCODE = QLIST[i].code; sel.value = QCODE; showQuestion(el, opts);
+    };
+    (QLIST ? Promise.resolve(QLIST) : opts.api('/questions')).then(function (list) {
+      QLIST = list;
+      if (!list.length) { el.querySelector('#insQOut').innerHTML = '<div class="ins-empty">No questions yet.</div>'; return; }
+      var groups = [], html = '';
+      list.forEach(function (q) { var g = section(q); if (groups.indexOf(g) < 0) groups.push(g); });
+      groups.forEach(function (g) {
+        html += '<optgroup label="' + esc(g) + '">' + list.filter(function (q) { return section(q) === g; }).map(function (q) {
+          return '<option value="' + esc(q.code) + '">' + esc(q.code + ' · ' + (q.text.length > 90 ? q.text.slice(0, 88) + '…' : q.text)) + '</option>';
+        }).join('') + '</optgroup>';
+      });
+      sel.innerHTML = html;
+      if (!QCODE || !list.some(function (q) { return q.code === QCODE; })) QCODE = list[0].code;
+      sel.value = QCODE;
+      sel.onchange = function () { QCODE = sel.value; showQuestion(el, opts); };
+      el.querySelector('#insQPrev').onclick = function () { go(-1); };
+      el.querySelector('#insQNext').onclick = function () { go(1); };
+      showQuestion(el, opts);
+    }).catch(function (e) { el.querySelector('#insQOut').innerHTML = '<div class="ins-empty">' + esc(e.message || 'Could not load questions') + '</div>'; });
+  }
+  var TABS = [['overview', 'Overview'], ['wellbeing', 'Wellbeing'], ['support', 'Support & future'], ['question', 'Each question']];
 
   function animate(el) {
     requestAnimationFrame(function () { requestAnimationFrame(function () {
@@ -162,7 +218,8 @@
       b.onclick = function () { VIEW = b.dataset.v; render(el, d, opts); };
     });
     animate(el);
+    if (VIEW === 'question' && d.kpis.responses && opts.api) initQuestions(el, opts);
   }
 
-  window.Insights = { render: render };
+  window.Insights = { render: render, view: function () { return VIEW; } };
 })();

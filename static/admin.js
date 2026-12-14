@@ -67,15 +67,15 @@
   }
 
   /* ---------------- insights + share link ---------------- */
-  var INS_TIMER = null;
+  var INS_TIMER = null, INS_OPTS = { api: function (p) { return api('/insights' + p); } };
   function loadInsights() {
     api('/insights').then(function (d) {
-      Insights.render($('insOut'), d);
+      Insights.render($('insOut'), d, INS_OPTS);
       shareBar(d.share);
     }).catch(function (e) { $('insOut').innerHTML = '<div class="ins-empty">' + esc(e.message) + '</div>'; });
     clearInterval(INS_TIMER);
     INS_TIMER = setInterval(function () {
-      if (TAB === 'ins' && !document.hidden && !$('appView').hidden) api('/insights').then(function (d) { Insights.render($('insOut'), d); }).catch(function () {});
+      if (TAB === 'ins' && Insights.view() !== 'question' && !document.hidden && !$('appView').hidden) api('/insights').then(function (d) { Insights.render($('insOut'), d, INS_OPTS); }).catch(function () {});
     }, 60000);
   }
   function copyText(t) {

@@ -159,7 +159,63 @@ async def _active_share():
     return await get_db().shares.find_one({"kind": "insights", "active": True}, sort=[("created_at", -1)])
 
 
+# ---------------------------------------------------------------- one question at a time
+# Never shown: name, programme, gender, contact, and any typed (free-text) answer.
+HIDDEN = {Q.NAME_CODE, Q.PROGRAMME_CODE, Q.CONTACT_CODE, "A4"}
+
+
+async def question_list() -> list[dict]:
+    out = []
+    async for d in get_db().questions.find({"kind": {"$in": ["radio", "checkbox"]}}, {"_id": 0}).sort("order", 1):
+        if d["code"] in HIDDEN:
+            continue
+        text = d["text"][len(d["code"]):].lstrip(" .") if d["text"].startswith(d["code"]) else d["text"]
+        out.append({"code": d["code"], "text": text, "kind": d.get("kind"), "group": d.get("group", "")})
+    return out
+
+
+async def question_detail(code: str) -> dict:
+    db = get_db()
+    qd = await db.questions.find_one({"code": code, "kind": {"$in": ["radio", "checkbox"]}})
+    if not qd or code in HIDDEN:
+        raise HTTPException(404, "Unknown question")
+    key, counts, nums, answered = Q.key_of(code), Counter(), [], 0
+    async for r in db.responses.find({}, {"answers_map." + key: 1}):
+        v = ((r.get("answers_map") or {}).get(key) or "").strip()
+        if not v:
+            continue
+        answered += 1
+        parts = v.split("; ") if qd.get("kind") == "checkbox" else [v]
+        for p in parts:
+            counts["Other" if p.startswith("Other") else p] += 1
+        n = Q.number(v)
+        if n is not None:
+            nums.append(n)
+    numeric = bool(nums) and len(nums) == answered
+    labels = Q.sort_values(counts) if numeric else [k for k, _ in counts.most_common()]
+    text = qd["text"][len(code):].lstrip(" .") if qd["text"].startswith(code) else qd["text"]
+    total = await db.responses.count_documents({})
+    return {
+        "code": code, "text": text, "kind": qd.get("kind"), "group": qd.get("group", ""),
+        "answered": answered, "responses": total, "multi": qd.get("kind") == "checkbox",
+        "options": [{"label": k, "count": counts[k]} for k in labels],
+        "mean": round(statistics.fmean(nums), 2) if numeric else None,
+        "median": statistics.median(nums) if numeric else None,
+        "scale_max": max(Q.number(k) for k in labels) if numeric and labels else None,
+    }
+
+
 # ---------------------------------------------------------------- admin
+@admin_router.get("/questions")
+async def admin_questions(user=Depends(current_user)):
+    return await question_list()
+
+
+@admin_router.get("/questions/{code}")
+async def admin_question(code: str, user=Depends(current_user)):
+    return await question_detail(code)
+
+
 @admin_router.get("")
 async def admin_insights(request: Request, user=Depends(current_user)):
     data = await build()
@@ -204,3 +260,15 @@ async def shared_page(token: str):
 async def shared_data(token: str):
     await _check(token)
     return await cached()
+
+
+@public_router.get("/api/insights/{token}/questions")
+async def shared_questions(token: str):
+    await _check(token)
+    return await question_list()
+
+
+@public_router.get("/api/insights/{token}/questions/{code}")
+async def shared_question(token: str, code: str):
+    await _check(token)
+    return await question_detail(code)

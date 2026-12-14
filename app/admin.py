@@ -73,7 +73,8 @@ async def login(body: LoginIn, request: Request):
     ip, uname = client_ip(request), body.username.strip().lower()
     key = f"{ip}|{uname}"
     if login_failures.blocked(key):
-        raise HTTPException(429, "Too many attempts. Try again in 15 minutes.")
+        m = login_failures.wait_minutes(key)
+        raise HTTPException(429, f"Too many wrong passwords. Try again in {m} minute{'s' if m != 1 else ''}.")
     user = await get_db().users.find_one({"username": uname})
     if not user or user.get("disabled") or not check_password(body.password, user["password_hash"]):
         login_failures.hit(key)

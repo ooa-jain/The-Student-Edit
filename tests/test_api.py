@@ -143,13 +143,21 @@ def test_insights_and_share_link(client):
     assert pub.status_code == 200 and "share" not in pub.json()
     text = pub.text.lower()
     assert "asha" not in text and "example.com" not in text and "bcom" not in text and "\"projects\"" not in text
+    qs = client.get(f"/api/insights/{token}/questions").json()
+    codes = [q["code"] for q in qs]
+    assert "A3" in codes and "C4.1" in codes and "A1" not in codes and "C9.1" not in codes and "C10" not in codes
+    q = client.get(f"/api/insights/{token}/questions/C4.1").json()
+    assert q["multi"] and {o["label"] for o in q["options"]} >= {"Curious", "Bored"}
+    assert client.get(f"/api/insights/{token}/questions/A1").status_code == 404
+    assert client.get(f"/api/insights/{token}/questions/C10").status_code == 404
     login(client, pw="Better123pass")
+    assert client.get("/api/admin/insights/questions/B1.1").json()["mean"] is not None
     assert client.delete("/api/admin/insights/share", headers=H).json()["ended"] == 1
     assert client.get(f"/api/insights/{token}").status_code == 404
 
 
 def test_login_lockout(client):
     client.post("/api/admin/logout")
-    for _ in range(6):
+    for _ in range(10):
         login(client, "nobody", "x")
     assert login(client, "nobody", "x").status_code == 429

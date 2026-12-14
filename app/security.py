@@ -111,10 +111,14 @@ class Throttle:
             q.popleft()
         return len(q) >= self.limit
 
+    def wait_minutes(self, key: str) -> int:
+        q = self.hits.get(key)
+        return max(1, round((q[0] + self.window - time.time()) / 60)) if q else 0
+
     def reset(self, key: str):
         self.hits.pop(key, None)
 
 
-login_failures = Throttle(limit=6, window_s=15 * 60)
+login_failures = Throttle(limit=10, window_s=10 * 60)
 submissions = Throttle(limit=config.SUBMIT_LIMIT_PER_HOUR, window_s=3600)
 drafts = Throttle(limit=1200, window_s=3600)
