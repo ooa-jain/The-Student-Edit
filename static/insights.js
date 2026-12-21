@@ -2,7 +2,17 @@
    Insights.render(container, data) — all text is escaped before it goes into HTML. */
 (function () {
   'use strict';
-  var VIEW = 'overview', QLIST = null, QCODE = null;
+  var VIEW = 'overview', QLIST = null, QCODE = null, RANGE = { from: '', to: '' }, CUSTOM = false;
+  function query() {
+    var p = [];
+    if (RANGE.from) p.push('date_from=' + RANGE.from);
+    if (RANGE.to) p.push('date_to=' + RANGE.to);
+    return p.length ? '?' + p.join('&') : '';
+  }
+  function day(s) {
+    return new Date(s + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+  }
+  function span(f, t) { return (f ? day(f) : 'Start') + ' – ' + (t ? day(t) : 'today'); }
   var POSITIVE = { Curious: 1, Excited: 1, Relaxed: 1, Free: 1 };
   var IC = {
     users: '<path d="M16 19v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 17.5V19"/><circle cx="10" cy="7.5" r="3.5"/><path d="M20 19v-1.5a3.5 3.5 0 0 0-2.5-3.35M15.5 4.2a3.5 3.5 0 0 1 0 6.6"/>',
@@ -151,7 +161,7 @@
   function showQuestion(el, opts) {
     var out = el.querySelector('#insQOut');
     out.innerHTML = '<div class="ins-empty">Loading…</div>';
-    opts.api('/questions/' + encodeURIComponent(QCODE)).then(function (q) {
+    opts.api('/questions/' + encodeURIComponent(QCODE) + query()).then(function (q) {
       if (!el.querySelector('#insQOut')) return;
       var base = q.multi ? q.responses : q.answered, top2 = null, stat;
       if (q.mean != null && q.options.length > 2) {
@@ -211,15 +221,76 @@
       TABS.map(function (t) { return '<button type="button" role="tab" data-v="' + t[0] + '"' + (t[0] === VIEW ? ' class="on"' : '') + '>' + t[1] + '</button>'; }).join('') +
       '</div></div>';
     var body = d.kpis.responses ? '<div class="ins-view">' + VIEWS[VIEW](d) + '</div>'
-      : '<div class="ins-empty">No submitted responses yet. This page fills in as students submit the survey.</div>';
-    el.innerHTML = '<div class="ins">' + head + body + '<p class="ins-foot">Anonymous summary of submitted surveys. No names, contact details, written answers or gender are shown here. ' +
+      : '<div class="ins-empty">' + (RANGE.from || RANGE.to ? 'No surveys were submitted in this date range.' : 'No submitted responses yet. This page fills in as students submit the survey.') + '</div>';
+    el.innerHTML = '<div class="ins">' + head + rangeBar(d, opts) + body + '<p class="ins-foot">Anonymous summary of submitted surveys. No names, contact details, written answers or gender are shown here. ' +
       'Averages use every valid answer to each item, so counts vary slightly by question.</p></div>';
     el.querySelectorAll('.ins-seg button').forEach(function (b) {
       b.onclick = function () { VIEW = b.dataset.v; render(el, d, opts); };
     });
+    wireRange(el, d, opts);
     animate(el);
     if (VIEW === 'question' && d.kpis.responses && opts.api) initQuestions(el, opts);
   }
 
-  window.Insights = { render: render, view: function () { return VIEW; } };
+  /* ---------- date range and rounds ---------- */
+  function rangeBar(d, opts) {
+    var chips = [{ name: 'All responses', from: '', to: '', id: null, all: true }].concat(d.rounds || []);
+    var isOn = function (c) { return !CUSTOM && c.from === RANGE.from && c.to === RANGE.to; };
+    var html = chips.map(function (c, i) {
+      return '<span class="ins-chip' + (isOn(c) ? ' on' : '') + '"><button type="button" data-i="' + i + '" title="' + esc(c.all ? 'Every submitted survey' : span(c.from, c.to)) + '">' +
+        esc(c.name) + (c.all ? '' : '<small>' + esc(span(c.from, c.to)) + '</small>') + '</button>' +
+        (c.id && opts.onDeleteRound ? '<button type="button" class="x" data-del="' + esc(c.id) + '" aria-label="Remove round ' + esc(c.name) + '">&times;</button>' : '') + '</span>';
+    }).join('');
+    var custom = CUSTOM || (!chips.some(isOn) && (RANGE.from || RANGE.to));
+    return '<div class="ins-range"><div class="ins-chips-r">' + html +
+      '<span class="ins-chip' + (custom ? ' on' : '') + '"><button type="button" data-custom="1">Pick dates</button></span>' +
+      (opts.onAddRound ? '<span class="ins-chip add"><button type="button" data-add="1">+ New round</button></span>' : '') + '</div>' +
+      '<form class="ins-dates"' + (custom ? '' : ' hidden') + '><label>From <input type="date" name="from" value="' + esc(RANGE.from) + '"></label>' +
+      '<label>To <input type="date" name="to" value="' + esc(RANGE.to) + '"></label><button class="btn small" type="submit">Show</button></form>' +
+      (opts.onAddRound ? '<form class="ins-dates ins-newround" hidden><label>Round name <input name="name" maxlength="60" required placeholder="e.g. Semester 2"></label>' +
+        '<label>Counts responses from <input type="date" name="start" required></label><button class="btn small" type="submit">Add round</button>' +
+        '<span class="hint">Responses are never moved or deleted. A round just groups them by the date they were submitted.</span></form>' : '') +
+      '<p class="ins-showing">Showing <b>' + d.kpis.responses + '</b> submitted survey' + (d.kpis.responses === 1 ? '' : 's') + ' · ' +
+      esc(RANGE.from || RANGE.to ? span(RANGE.from, RANGE.to) : 'all dates') + '</p></div>';
+  }
+  function wireRange(el, d, opts) {
+    var chips = [{ from: '', to: '' }].concat(d.rounds || []), reload = opts.reload || function () {};
+    el.querySelectorAll('.ins-range [data-i]').forEach(function (b) {
+      b.onclick = function () { var c = chips[+b.dataset.i]; CUSTOM = false; RANGE = { from: c.from, to: c.to }; reload(); };
+    });
+    var dates = el.querySelector('.ins-range form:not(.ins-newround)'), nr = el.querySelector('.ins-newround');
+    el.querySelector('[data-custom]').onclick = function () { dates.hidden = false; if (nr) nr.hidden = true; dates.from.focus(); };
+    dates.onsubmit = function (e) {
+      e.preventDefault();
+      var f = dates.from.value, t = dates.to.value;
+      if (f && t && f > t) { var x = f; f = t; t = x; }
+      CUSTOM = true; RANGE = { from: f, to: t }; reload();
+    };
+    if (nr) {
+      el.querySelector('[data-add]').onclick = function () { nr.hidden = false; dates.hidden = true; nr.name.focus(); };
+      nr.onsubmit = function (e) { e.preventDefault(); opts.onAddRound(nr.name.value.trim(), nr.start.value); };
+    }
+    el.querySelectorAll('.ins-range [data-del]').forEach(function (b) {
+      b.onclick = function () { opts.onDeleteRound(b.dataset.del); };
+    });
+  }
+
+  /* Load, draw and keep fresh. opts.api(path) returns a promise of JSON. */
+  function mount(el, opts) {
+    var timer;
+    function load() {
+      return opts.api(query()).then(function (d) {
+        if (opts.onData) opts.onData(d);
+        render(el, d, opts);
+      }).catch(function (e) { if (opts.onError) opts.onError(e); else el.innerHTML = '<div class="ins-empty">' + esc(e.message) + '</div>'; });
+    }
+    opts.reload = load;
+    timer = setInterval(function () {
+      if (!document.hidden && VIEW !== 'question' && (!opts.active || opts.active())) load();
+    }, 60000);
+    load();
+    return { reload: load, stop: function () { clearInterval(timer); } };
+  }
+
+  window.Insights = { mount: mount, render: render, view: function () { return VIEW; } };
 })();

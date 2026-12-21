@@ -63,6 +63,18 @@ async def _ensure_indexes():
     await d.users.create_index("username", unique=True)
     await d.audit.create_index("at")
     await d.shares.create_index("token", unique=True)
+    # Responses are split into rounds by date. The first cut-off (21 Dec 2026) was asked for by the
+    # Office of Academic Affairs; admins can add or remove rounds in Insights.
+    await d.rounds.create_index("start", unique=True)
+    if not await d.settings.find_one({"_id": "rounds_seeded"}):
+        from pymongo.errors import DuplicateKeyError
+        try:
+            if not await d.rounds.count_documents({}):
+                await d.rounds.insert_one({"name": "From 21 Dec 2026", "start": "2026-12-21", "created_at": now(),
+                                           "created_by": "system"})
+        except DuplicateKeyError:   # the other worker process got there first
+            pass
+        await d.settings.update_one({"_id": "rounds_seeded"}, {"$set": {"at": now()}}, upsert=True)
 
 
 async def _bootstrap_admin():

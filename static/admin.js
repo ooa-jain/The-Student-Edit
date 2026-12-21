@@ -67,16 +67,26 @@
   }
 
   /* ---------------- insights + share link ---------------- */
-  var INS_TIMER = null, INS_OPTS = { api: function (p) { return api('/insights' + p); } };
+  var INS = null, INS_OPTS = {
+    api: function (p) { return api('/insights' + p); },
+    active: function () { return TAB === 'ins' && !$('appView').hidden; },
+    onData: function (d) { shareBar(d.share); }
+  };
   function loadInsights() {
-    api('/insights').then(function (d) {
-      Insights.render($('insOut'), d, INS_OPTS);
-      shareBar(d.share);
-    }).catch(function (e) { $('insOut').innerHTML = '<div class="ins-empty">' + esc(e.message) + '</div>'; });
-    clearInterval(INS_TIMER);
-    INS_TIMER = setInterval(function () {
-      if (TAB === 'ins' && Insights.view() !== 'question' && !document.hidden && !$('appView').hidden) api('/insights').then(function (d) { Insights.render($('insOut'), d, INS_OPTS); }).catch(function () {});
-    }, 60000);
+    INS_OPTS.onAddRound = INS_OPTS.onDeleteRound = null;
+    if (ME && ME.role === 'admin') {
+      INS_OPTS.onAddRound = function (name, start) {
+        if (!name || !start) return;
+        api('/insights/rounds', { method: 'POST', body: { name: name, start: start } })
+          .then(function () { toast('Round added'); INS.reload(); }).catch(function (e) { toast(e.message); });
+      };
+      INS_OPTS.onDeleteRound = function (id) {
+        if (!confirm('Remove this round? No responses are deleted; they are just no longer grouped under it.')) return;
+        api('/insights/rounds/' + encodeURIComponent(id), { method: 'DELETE' })
+          .then(function () { toast('Round removed'); INS.reload(); }).catch(function (e) { toast(e.message); });
+      };
+    }
+    if (INS) INS.reload(); else INS = Insights.mount($('insOut'), INS_OPTS);
   }
   function copyText(t) {
     if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(t);

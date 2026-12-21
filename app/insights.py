@@ -12,7 +12,10 @@ import time
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
 
+from bson import ObjectId
+from bson.errors import InvalidId
 from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel, Field
 
 from . import config, questions as Q
 from .db import audit, get_db, now
@@ -49,8 +52,47 @@ FEELINGS, PRESSURES, ACTIVITIES, DISRUPT = "C4.1", "C4.2", "C6.1", "C3.7"
 WELLBEING = ["B4.1", "B4.2", "B4.3", "B4.4", "B4.5"]          # WHO-5 style, 0–5 each
 STRESS, STRESS_REVERSED = ["B5.1", "B5.2", "B5.3", "B5.4"], {"B5.2", "B5.3"}  # PSS-4, 0–4
 
-_cache: dict = {"at": 0.0, "data": None}
+_cache: dict = {}            # (date_from, date_to) -> (time, data)
 CACHE_SECONDS = 20
+
+
+# ---------------------------------------------------------------- date ranges and rounds
+def _parse_day(s: str) -> datetime:
+    try:
+        return datetime.strptime(s, "%Y-%m-%d").replace(tzinfo=IST)
+    except ValueError:
+        raise HTTPException(422, "Dates look like 2026-12-31")
+
+
+def _range(date_from: str = "", date_to: str = "") -> dict:
+    """Mongo condition for an IST calendar-day range, both ends included."""
+    f = {}
+    if date_from:
+        f["$gte"] = _parse_day(date_from).astimezone(timezone.utc)
+    if date_to:
+        f["$lt"] = (_parse_day(date_to) + timedelta(days=1)).astimezone(timezone.utc)
+    return f
+
+
+def _day_before(s: str) -> str:
+    return (_parse_day(s) - timedelta(days=1)).strftime("%Y-%m-%d")
+
+
+async def round_list() -> list[dict]:
+    """Rounds are cut-off dates. Everything before the first one is shown as its own group."""
+    rs = [r async for r in get_db().rounds.find({}).sort("start", 1)]
+    out = []
+    if rs:
+        out.append({"id": None, "name": "Before " + _label(rs[0]["start"]), "from": "", "to": _day_before(rs[0]["start"])})
+    for i, r in enumerate(rs):
+        out.append({"id": str(r["_id"]), "name": r["name"], "from": r["start"],
+                    "to": _day_before(rs[i + 1]["start"]) if i + 1 < len(rs) else ""})
+    return out
+
+
+def _label(s: str) -> str:
+    d = _parse_day(s)
+    return f"{d.day} {d.strftime('%b %Y')}"
 
 
 def _get(amap: dict, code: str) -> str:
@@ -67,14 +109,17 @@ def _mean(vals):
     return round(statistics.fmean(vals), 2) if vals else None
 
 
-async def build() -> dict:
+async def build(date_from: str = "", date_to: str = "") -> dict:
     db = get_db()
+    rng = _range(date_from, date_to)
+    rflt = {"submitted_at": rng} if rng else {}
+    dflt = {"updated_at": rng} if rng else {}
     nums: dict[str, list[float]] = defaultdict(list)
     single = {c: Counter() for c in (FIRST_CHOICE, DECIDED, LIVING, FUTURE, "A10")}
     multi = {c: Counter() for c in (FEELINGS, PRESSURES, ACTIVITIES, DISRUPT)}
     who5, pss, durations, daily = [], [], [], Counter()
     total = 0
-    async for r in db.responses.find({}, {"answers_map": 1, "duration_s": 1, "submitted_at": 1}):
+    async for r in db.responses.find(rflt, {"answers_map": 1, "duration_s": 1, "submitted_at": 1}):
         total += 1
         amap = r.get("answers_map") or {}
         for k, v in amap.items():
@@ -102,13 +147,17 @@ async def build() -> dict:
             dt = r["submitted_at"] if r["submitted_at"].tzinfo else r["submitted_at"].replace(tzinfo=timezone.utc)
             daily[dt.astimezone(IST).strftime("%Y-%m-%d")] += 1
 
-    started = await db.drafts.count_documents({})
-    unfinished = await db.drafts.count_documents({"submitted": {"$ne": True}})
-    counsellor = await db.responses.count_documents({"support.requested": True})
+    started = await db.drafts.count_documents(dflt)
+    unfinished = await db.drafts.count_documents({**dflt, "submitted": {"$ne": True}})
+    counsellor = await db.responses.count_documents({**rflt, "support.requested": True})
     first_yes = single[FIRST_CHOICE].get("Yes", 0)
     fc_n = sum(single[FIRST_CHOICE].values())
-    days = [(datetime.now(IST) - timedelta(days=i)).strftime("%Y-%m-%d") for i in range(29, -1, -1)]
-    last7 = sum(daily.get(d, 0) for d in days[-7:])
+    today = datetime.now(IST).replace(hour=0, minute=0, second=0, microsecond=0, tzinfo=IST)
+    last7 = sum(v for d, v in daily.items() if d >= (today - timedelta(days=6)).strftime("%Y-%m-%d"))
+    end = min(_parse_day(date_to), today) if date_to else today
+    start = _parse_day(date_from) if date_from else end - timedelta(days=29)
+    start = max(start, end - timedelta(days=119))          # at most 120 bars
+    days = [(start + timedelta(days=i)).strftime("%Y-%m-%d") for i in range((end - start).days + 1)]
 
     def scale(items):
         return [{"code": c, "label": lbl, "mean": _mean(nums.get(c, [])), "n": len(nums.get(c, []))} for c, lbl in items]
@@ -116,6 +165,8 @@ async def build() -> dict:
     return {
         "updated_at": now().astimezone(IST).isoformat(),
         "academic_year": config.ACADEMIC_YEAR,
+        "range": {"from": date_from, "to": date_to},
+        "rounds": await round_list(),
         "kpis": {
             "responses": total, "last7": last7,
             "first_choice": first_yes, "first_choice_pct": round(first_yes / fc_n * 100, 1) if fc_n else None,
@@ -145,10 +196,14 @@ async def build() -> dict:
     }
 
 
-async def cached() -> dict:
-    if not _cache["data"] or time.time() - _cache["at"] > CACHE_SECONDS:
-        _cache["data"], _cache["at"] = await build(), time.time()
-    return _cache["data"]
+async def cached(date_from: str = "", date_to: str = "") -> dict:
+    key = (date_from, date_to)
+    hit = _cache.get(key)
+    if not hit or time.time() - hit[0] > CACHE_SECONDS:
+        if len(_cache) > 50:
+            _cache.clear()
+        hit = _cache[key] = (time.time(), await build(date_from, date_to))
+    return hit[1]
 
 
 def _share_url(request: Request, token: str) -> str:
@@ -174,13 +229,15 @@ async def question_list() -> list[dict]:
     return out
 
 
-async def question_detail(code: str) -> dict:
+async def question_detail(code: str, date_from: str = "", date_to: str = "") -> dict:
     db = get_db()
+    rng = _range(date_from, date_to)
+    rflt = {"submitted_at": rng} if rng else {}
     qd = await db.questions.find_one({"code": code, "kind": {"$in": ["radio", "checkbox"]}})
     if not qd or code in HIDDEN:
         raise HTTPException(404, "Unknown question")
     key, counts, nums, answered = Q.key_of(code), Counter(), [], 0
-    async for r in db.responses.find({}, {"answers_map." + key: 1}):
+    async for r in db.responses.find(rflt, {"answers_map." + key: 1}):
         v = ((r.get("answers_map") or {}).get(key) or "").strip()
         if not v:
             continue
@@ -194,7 +251,7 @@ async def question_detail(code: str) -> dict:
     numeric = bool(nums) and len(nums) == answered
     labels = Q.sort_values(counts) if numeric else [k for k, _ in counts.most_common()]
     text = qd["text"][len(code):].lstrip(" .") if qd["text"].startswith(code) else qd["text"]
-    total = await db.responses.count_documents({})
+    total = await db.responses.count_documents(rflt)
     return {
         "code": code, "text": text, "kind": qd.get("kind"), "group": qd.get("group", ""),
         "answered": answered, "responses": total, "multi": qd.get("kind") == "checkbox",
@@ -212,14 +269,46 @@ async def admin_questions(user=Depends(current_user)):
 
 
 @admin_router.get("/questions/{code}")
-async def admin_question(code: str, user=Depends(current_user)):
-    return await question_detail(code)
+async def admin_question(code: str, date_from: str = "", date_to: str = "", user=Depends(current_user)):
+    return await question_detail(code, date_from, date_to)
+
+
+class RoundIn(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
+    start: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+
+
+@admin_router.post("/rounds")
+async def add_round(body: RoundIn, request: Request, user=Depends(require_role_admin)):
+    _parse_day(body.start)
+    db = get_db()
+    if await db.rounds.find_one({"start": body.start}):
+        raise HTTPException(400, "A round already starts on that date")
+    await db.rounds.insert_one({"name": body.name.strip(), "start": body.start, "created_at": now(),
+                                "created_by": user["username"]})
+    _cache.clear()
+    await audit(user["username"], "round_added", f"{body.name} from {body.start}", client_ip(request))
+    return await round_list()
+
+
+@admin_router.delete("/rounds/{rid}")
+async def delete_round(rid: str, request: Request, user=Depends(require_role_admin)):
+    try:
+        oid = ObjectId(rid)
+    except (InvalidId, TypeError):
+        raise HTTPException(404, "Not found")
+    r = await get_db().rounds.find_one_and_delete({"_id": oid})
+    if not r:
+        raise HTTPException(404, "Not found")
+    _cache.clear()
+    await audit(user["username"], "round_removed", f"{r['name']} from {r['start']}", client_ip(request))
+    return await round_list()
 
 
 @admin_router.get("")
-async def admin_insights(request: Request, user=Depends(current_user)):
-    data = await build()
-    _cache["data"], _cache["at"] = data, time.time()
+async def admin_insights(request: Request, date_from: str = "", date_to: str = "", user=Depends(current_user)):
+    data = await build(date_from, date_to)
+    _cache[(date_from, date_to)] = (time.time(), data)
     s = await _active_share()
     return {**data, "share": {"url": _share_url(request, s["token"]), "created_at": s["created_at"].isoformat(),
                               "created_by": s.get("created_by")} if s else None}
@@ -257,9 +346,9 @@ async def shared_page(token: str):
 
 
 @public_router.get("/api/insights/{token}")
-async def shared_data(token: str):
+async def shared_data(token: str, date_from: str = "", date_to: str = ""):
     await _check(token)
-    return await cached()
+    return await cached(date_from, date_to)
 
 
 @public_router.get("/api/insights/{token}/questions")
@@ -269,6 +358,6 @@ async def shared_questions(token: str):
 
 
 @public_router.get("/api/insights/{token}/questions/{code}")
-async def shared_question(token: str, code: str):
+async def shared_question(token: str, code: str, date_from: str = "", date_to: str = ""):
     await _check(token)
-    return await question_detail(code)
+    return await question_detail(code, date_from, date_to)

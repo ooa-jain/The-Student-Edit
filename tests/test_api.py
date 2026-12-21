@@ -1,6 +1,7 @@
 """End-to-end API tests on an in-memory MongoDB.   Run:  python -m pytest -q"""
 import io
 import os
+from datetime import datetime, timedelta, timezone
 
 os.environ.update({"MONGO_URI": "mongomock://", "MONGO_DB": "pulse_test", "SECRET_KEY": "test-secret",
                    "ADMIN_USERNAME": "ooa.admin", "ADMIN_PATH": "/admin/adminjainooa", "ADMIN_PASSWORD": "FirstPass123", "SESSION_COOKIE_SECURE": "false"})
@@ -12,6 +13,7 @@ from openpyxl import load_workbook  # noqa: E402
 from app.main import app  # noqa: E402
 
 H = {"X-Requested-With": "pulse-admin"}
+RECENT = (datetime.now(timezone.utc) - timedelta(minutes=12)).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def answers(name="Asha Rao", prog="BCom A", contact=""):
@@ -56,7 +58,7 @@ def test_submit_draft_and_dedupe(client):
     r = client.post("/api/drafts", content='{"sid":"%s","step":3,"answers":[{"q":"A1. Your full name","a":"Asha Rao"}]}' % sid,
                     headers={"Content-Type": "text/plain"})
     assert r.status_code == 204
-    body = {"sid": sid, "answers": answers(contact="asha@example.com"), "started_at": "2026-12-11T05:00:00Z",
+    body = {"sid": sid, "answers": answers(contact="asha@example.com"), "started_at": RECENT,
             "section_seconds": [30, 60, 90], "client": {"mobile": True}}
     r1 = client.post("/api/responses", json=body)
     assert r1.status_code == 201
@@ -152,6 +154,22 @@ def test_insights_and_share_link(client):
     assert client.get(f"/api/insights/{token}/questions/C10").status_code == 404
     login(client, pw="Better123pass")
     assert client.get("/api/admin/insights/questions/B1.1").json()["mean"] is not None
+    # date ranges and rounds
+    today = datetime.now(timezone(timedelta(hours=5, minutes=30))).date()
+    yday, tmrw = (today - timedelta(days=1)).isoformat(), (today + timedelta(days=1)).isoformat()
+    total = client.get("/api/admin/insights").json()["kpis"]["responses"]
+    assert client.get("/api/admin/insights", params={"date_to": yday}).json()["kpis"]["responses"] == 0
+    assert client.get("/api/admin/insights", params={"date_from": today.isoformat()}).json()["kpis"]["responses"] == total
+    assert client.get(f"/api/insights/{token}", params={"date_from": tmrw}).json()["kpis"]["responses"] == 0
+    assert client.get(f"/api/insights/{token}/questions/C4.1", params={"date_to": yday}).json()["answered"] == 0
+    assert client.get("/api/admin/insights", params={"date_from": "21-12-2026"}).status_code == 422
+    rounds = client.get("/api/admin/insights").json()["rounds"]
+    assert [r["from"] for r in rounds] == ["", "2026-12-21"] and rounds[0]["to"] == "2026-12-20"
+    assert client.post("/api/admin/insights/rounds", json={"name": "Next", "start": tmrw}).status_code == 403
+    rounds = client.post("/api/admin/insights/rounds", json={"name": "Next", "start": tmrw}, headers=H).json()
+    assert rounds[-1]["name"] == "Next" and rounds[-2]["to"] == today.isoformat()
+    assert client.post("/api/admin/insights/rounds", json={"name": "Dup", "start": tmrw}, headers=H).status_code == 400
+    assert len(client.delete(f"/api/admin/insights/rounds/{rounds[-1]['id']}", headers=H).json()) == 2
     assert client.delete("/api/admin/insights/share", headers=H).json()["ended"] == 1
     assert client.get(f"/api/insights/{token}").status_code == 404
 

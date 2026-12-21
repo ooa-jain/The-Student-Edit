@@ -22,19 +22,12 @@
   var lede = 'How first-year students at JAIN feel about learning, teaching, wellbeing and what comes next. Updates on its own as new responses come in.';
   var opts = { lede: lede, api: function (p) {
     return fetch('/api/insights/' + encodeURIComponent(token) + p, { cache: 'no-store' })
-      .then(function (r) { if (!r.ok) throw new Error('Could not load this question'); return r.json(); });
+      .then(function (r) { if (!r.ok) throw new Error('Could not load (' + r.status + ')'); return r.json(); });
   } };
-  function load() {
-    fetch('/api/insights/' + encodeURIComponent(token), { cache: 'no-store' })
-      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
-      .then(function (d) { Insights.render(out, d, opts); })
-      .catch(function () {
-        out.innerHTML = '<div class="ins-empty">This link is no longer active. Ask the Office of Academic Affairs for a new one.</div>';
-        clearInterval(timer);
-      });
-  }
-  var timer = setInterval(function () { if (!document.hidden && Insights.view() !== 'question') load(); }, 60000);
-  load();
+  opts.onError = function () {
+    out.innerHTML = '<div class="ins-empty">This link is no longer active. Ask the Office of Academic Affairs for a new one.</div>';
+  };
+  Insights.mount(out, opts);
 })();
 </script>
 </body></html>
