@@ -68,6 +68,7 @@
 
   /* ---------------- insights + share link ---------------- */
   var INS = null, INS_OPTS = {
+    named: true,
     api: function (p) { return api('/insights' + p); },
     active: function () { return TAB === 'ins' && !$('appView').hidden; },
     onData: function (d) { shareBar(d.share); }
@@ -103,11 +104,11 @@
         '<button class="btn small" id="shareCopy" type="button">Copy link</button>' +
         '<a class="btn small ghost" href="' + esc(s.url) + '" target="_blank" rel="noopener">Open</a>' +
         (admin ? '<button class="btn small ghost" id="shareNew" type="button">New link</button><button class="btn small ghost" id="shareOff" type="button">Turn off</button>' : '');
-      $('shareCopy').onclick = function () { copyText(s.url).then(function () { toast('Link copied. Anyone with it can see this anonymous summary.'); }); };
+      $('shareCopy').onclick = function () { copyText(s.url).then(function () { toast('Link copied. Anyone with it can see this analysis, without names.'); }); };
       $('shareUrl').onclick = function () { this.select(); };
     } else {
       el.innerHTML = '<span class="t">' + ic + 'Share analysis</span><span class="muted">' +
-        (admin ? 'Create a read-only link to this live, anonymous summary. No names, contacts or written answers are included. You can turn it off any time.'
+        (admin ? 'Create a read-only link to the overview and the individual analysis. Students appear as numbers; names, contacts and written answers are not included. You can turn it off any time.'
                : 'No share link yet. Ask an admin to create one.') + '</span>' +
         (admin ? '<button class="btn small" id="shareNew" type="button">Create share link</button>' : '');
     }

@@ -2,7 +2,9 @@
 
 Shown in the admin portal (Insights tab) and, read-only, on a share link
 /insights/<token> that an admin can create, copy and switch off.
-Never contains names, programmes, contact details, free text or gender.
+The summary never contains names, programmes, contact details, free text or gender.
+Person by person: signed-in staff see who it is; the share link shows "Student 12"
+and leaves out everything in SHARED_HIDDEN and every typed answer.
 """
 from __future__ import annotations
 
@@ -51,6 +53,18 @@ FIRST_CHOICE, DECIDED, LIVING, FUTURE = "A12", "A13", "A6", "C5.2"
 FEELINGS, PRESSURES, ACTIVITIES, DISRUPT = "C4.1", "C4.2", "C6.1", "C3.7"
 WELLBEING = ["B4.1", "B4.2", "B4.3", "B4.4", "B4.5"]          # WHO-5 style, 0–5 each
 STRESS, STRESS_REVERSED = ["B5.1", "B5.2", "B5.3", "B5.4"], {"B5.2", "B5.3"}  # PSS-4, 0–4
+
+# Eight themes, each a 1–5 average. "-" marks items worded negatively (scored 6 minus answer).
+THEMES = [
+    ("Engagement in learning", "B1.1 B1.2 B1.3 B1.4 B1.5 B1.6 B1.7"),
+    ("Motivation for the course", "B2.1 B2.2 -B2.6 -B2.7"),
+    ("Confidence and connection", "B3.1 -B3.2 B3.3 -B3.4 B3.5 -B3.6"),
+    ("Self-management", "B6.1 -B6.2 -B6.3 B6.4 -B6.5"),
+    ("Belonging", "B7.1 B7.2 B7.3 B7.4"),
+    ("Teaching and campus", "B8.1 B8.2 B8.3 B8.4 B8.5 B8.6"),
+    ("Classroom experience", "-C2.1 -C2.2 -C2.3 C2.4 -C2.5 C2.8"),
+    ("Clarity about the future", "C5.3 C5.4 C5.5 C5.6"),
+]
 
 _cache: dict = {}            # (date_from, date_to) -> (time, data)
 CACHE_SECONDS = 20
@@ -109,6 +123,26 @@ def _mean(vals):
     return round(statistics.fmean(vals), 2) if vals else None
 
 
+def _score(amap: dict) -> dict:
+    """One student's wellbeing (0–100), stress (0–16) and theme averages (1–5)."""
+    w = [Q.number(_get(amap, c)) for c in WELLBEING]
+    s = [Q.number(_get(amap, c)) for c in STRESS]
+    themes = []
+    for _, codes in THEMES:
+        vals = []
+        for c in codes.split():
+            n = Q.number(_get(amap, c.lstrip("-")))
+            if n is not None:
+                vals.append(6 - n if c[0] == "-" else n)
+        themes.append(_mean(vals))
+    return {
+        "wellbeing": round(sum(w) * 4) if all(x is not None for x in w) else None,
+        "stress": round(sum(4 - x if c in STRESS_REVERSED else x for c, x in zip(STRESS, s)))
+        if all(x is not None for x in s) else None,
+        "themes": themes,
+    }
+
+
 async def build(date_from: str = "", date_to: str = "") -> dict:
     db = get_db()
     rng = _range(date_from, date_to)
@@ -118,6 +152,7 @@ async def build(date_from: str = "", date_to: str = "") -> dict:
     single = {c: Counter() for c in (FIRST_CHOICE, DECIDED, LIVING, FUTURE, "A10")}
     multi = {c: Counter() for c in (FEELINGS, PRESSURES, ACTIVITIES, DISRUPT)}
     who5, pss, durations, daily = [], [], [], Counter()
+    themes: list[list[float]] = [[] for _ in THEMES]
     total = 0
     async for r in db.responses.find(rflt, {"answers_map": 1, "duration_s": 1, "submitted_at": 1}):
         total += 1
@@ -135,12 +170,14 @@ async def build(date_from: str = "", date_to: str = "") -> dict:
             for v in _get(amap, c).split("; "):
                 if v and not v.startswith("Other"):
                     cnt[v] += 1
-        w = [Q.number(_get(amap, c)) for c in WELLBEING]
-        if all(x is not None for x in w):
-            who5.append(sum(w) * 4)
-        s = [Q.number(_get(amap, c)) for c in STRESS]
-        if all(x is not None for x in s):
-            pss.append(sum(4 - x if c in STRESS_REVERSED else x for c, x in zip(STRESS, s)))
+        sc = _score(amap)
+        if sc["wellbeing"] is not None:
+            who5.append(sc["wellbeing"])
+        if sc["stress"] is not None:
+            pss.append(sc["stress"])
+        for lst, v in zip(themes, sc["themes"]):
+            if v is not None:
+                lst.append(v)
         if r.get("duration_s"):
             durations.append(r["duration_s"] / 60)
         if isinstance(r.get("submitted_at"), datetime):
@@ -180,6 +217,7 @@ async def build(date_from: str = "", date_to: str = "") -> dict:
         "first_choice": _counts(single[FIRST_CHOICE], ["Yes", "Not sure", "No"]),
         "indicators": scale(INDICATORS),
         "belonging": scale(BELONGING),
+        "themes": [{"label": t[0], "mean": _mean(v), "n": len(v)} for t, v in zip(THEMES, themes)],
         "supports": sorted(scale(SUPPORTS), key=lambda x: -(x["mean"] or 0)),
         "wellbeing": {"mean": round(statistics.fmean(who5)) if who5 else None, "n": len(who5),
                       "low_pct": round(sum(1 for x in who5 if x < 50) / len(who5) * 100) if who5 else None},
@@ -262,7 +300,169 @@ async def question_detail(code: str, date_from: str = "", date_to: str = "") -> 
     }
 
 
+# ---------------------------------------------------------------- one person at a time
+# Left out of the share link: details that could point to a student, and the
+# self-reported classroom behaviour the survey promised not to hold against anyone.
+SHARED_HIDDEN = {Q.NAME_CODE, Q.PROGRAMME_CODE, Q.CONTACT_CODE} | {f"A{i}" for i in (3, 4, 5, 6, 7, 8, 9, 10, 11, 14, 15, 16)} \
+    | {f"C3.{i}" for i in range(1, 7)}
+WELLBEING_LOW, STRESS_HIGH = 50, 10
+_people: dict = {"at": 0.0, "rows": []}
+
+
+async def _everyone(fresh: bool = False) -> list[dict]:
+    """All responses, oldest first. Position + 1 is the student number, whatever the date range."""
+    if fresh or time.time() - _people["at"] > CACHE_SECONDS:
+        rows = [r async for r in get_db().responses.find({}, {"meta": 0, "answers_map": 0}).sort([("submitted_at", 1), ("_id", 1)])]
+        for i, r in enumerate(rows):
+            r["n"] = i + 1
+            r["amap"] = {Q.key_of(a["code"]): a["a"] for a in r.get("answers") or []}
+            r["score"] = _score(r["amap"])
+        _people.update(at=time.time(), rows=rows)
+    return _people["rows"]
+
+
+def _utc(dt):
+    return dt if dt is None or dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
+def _in_range(r: dict, rng: dict) -> bool:
+    t = _utc(r.get("submitted_at"))
+    return not rng or (t is not None and ("$gte" not in rng or t >= rng["$gte"]) and ("$lt" not in rng or t < rng["$lt"]))
+
+
+def _wants_counsellor(r: dict) -> bool:
+    return bool((r.get("support") or {}).get("requested"))
+
+
+def _head(r: dict, full: bool) -> dict:
+    sc, t = r["score"], _utc(r.get("submitted_at"))
+    check = (sc["wellbeing"] is not None and sc["wellbeing"] < WELLBEING_LOW) or \
+            (sc["stress"] is not None and sc["stress"] >= STRESS_HIGH)
+    out = {"id": str(r["_id"]) if full else str(r["n"]), "n": r["n"], "label": f"Student {r['n']}",
+           "date": t.astimezone(IST).strftime("%Y-%m-%d") if t else None,
+           "wellbeing": sc["wellbeing"], "stress": sc["stress"], "check_in": check}
+    if full:
+        out.update(label=r["student"]["name"], programme=r["student"]["programme"],
+                   counsellor=_wants_counsellor(r), check_in=check or _wants_counsellor(r))
+    return out
+
+
+async def people_list(full: bool, date_from: str = "", date_to: str = "") -> list[dict]:
+    rng = _range(date_from, date_to)
+    return [_head(r, full) for r in reversed(await _everyone(fresh=full)) if _in_range(r, rng)]
+
+
+def _person_notes(r: dict, themes: list[dict], full: bool) -> list[dict]:
+    amap, sc = r["amap"], r["score"]
+    out = []
+
+    def add(tone, text):
+        out.append({"tone": tone, "text": text})
+
+    def num(code):
+        return Q.number(_get(amap, code))
+
+    def at_least(code, n):
+        v = num(code)
+        return v is not None and v >= n
+
+    def at_most(code, n):
+        v = num(code)
+        return v is not None and v <= n
+
+    if full and _wants_counsellor(r):
+        add("watch", "Asked for a counsellor to contact them.")
+    if sc["wellbeing"] is not None and sc["wellbeing"] < WELLBEING_LOW:
+        add("watch", f"Wellbeing is {sc['wellbeing']} out of 100, below 50. A friendly check-in may help.")
+    if sc["stress"] is not None and sc["stress"] >= STRESS_HIGH:
+        add("watch", f"Stress is {sc['stress']} out of 16, on the high side.")
+    for hit, text in (
+        (at_least("B3.6", 4), "Says they feel left out or alone in college."),
+        (at_least("B3.4", 4), "Often feels not good enough for the course."),
+        (at_most("C2.4", 2), "Does not follow most of what is taught."),
+        (at_least("B2.6", 4), "Is unsure why they are in college."),
+        (at_most("B7.2", 2), "Does not feel that any teacher knows them."),
+        (at_most("B8.6", 2), "Does not know where to go for personal or academic help."),
+    ):
+        if hit:
+            add("watch", text)
+    scored = [t for t in themes if t["score"] is not None]
+    if scored:
+        best, low = max(scored, key=lambda t: t["score"]), min(scored, key=lambda t: t["score"])
+        add("good", f"Strongest area: {best['label'].lower()} ({best['score']:.2f} out of 5).")
+        if low is not best:
+            add("info", f"Lowest area: {low['label'].lower()} ({low['score']:.2f} out of 5).")
+        gaps = [(t["score"] - t["average"], t) for t in scored if t["average"] is not None]
+        if gaps:
+            up, down = max(gaps, key=lambda g: g[0]), min(gaps, key=lambda g: g[0])
+            if up[0] >= 0.5:
+                add("good", f"Well above other students on {up[1]['label'].lower()} (+{up[0]:.2f}).")
+            if down[0] <= -0.5:
+                add("watch", f"Well below other students on {down[1]['label'].lower()} ({down[0]:.2f}).")
+    if sc["wellbeing"] is not None and sc["wellbeing"] >= 70:
+        add("good", f"Wellbeing is good, {sc['wellbeing']} out of 100.")
+    if _get(amap, FIRST_CHOICE) == "No":
+        add("info", "This course was not their first choice.")
+    want = [lbl.lower() for c, lbl in SUPPORTS if at_least(c, 5)]
+    if want:
+        add("info", "Would find very useful: " + ", ".join(want[:3]) + ".")
+    if _get(amap, "C6.2") == "Yes":
+        add("good", "Would like a leadership role.")
+    return out
+
+
+def _picks(amap: dict, code: str) -> list[str]:
+    return ["Other" if v.startswith("Other") else v for v in _get(amap, code).split("; ") if v]
+
+
+async def person_detail(pid: str, full: bool, date_from: str = "", date_to: str = "") -> dict:
+    rng = _range(date_from, date_to)
+    r = next((x for x in await _everyone(fresh=full) if (str(x["_id"]) if full else str(x["n"])) == pid and _in_range(x, rng)), None)
+    if not r:
+        raise HTTPException(404, "This response is not available")
+    avg, amap = await cached(date_from, date_to), r["amap"]
+    themes = [{"label": a["label"], "score": v, "average": a["mean"]} for a, v in zip(avg["themes"], r["score"]["themes"])]
+    answers = []
+    for a in r.get("answers") or []:
+        code, val = a["code"], a["a"]
+        # only tick-box and scale answers on the share link; anything typed stays private
+        if not val or (not full and (code in SHARED_HIDDEN or a.get("t") not in ("radio", "checkbox"))):
+            continue
+        if not full:
+            val = "; ".join(_picks(amap, code))
+        text = a["q"][len(code):].lstrip(" .") if a["q"].startswith(code) else a["q"]
+        answers.append({"code": code, "text": text, "answer": val, "group": a.get("g") or ""})
+    out = {
+        **_head(r, full),
+        "average": {"wellbeing": avg["wellbeing"]["mean"], "stress": avg["stress"]["mean"], "n": avg["kpis"]["responses"]},
+        "themes": themes,
+        "notes": _person_notes(r, themes, full),
+        "supports": sorted(({"label": lbl, "mean": Q.number(_get(amap, c)), "n": 1} for c, lbl in SUPPORTS
+                            if Q.number(_get(amap, c)) is not None), key=lambda x: -x["mean"]),
+        "feelings": _picks(amap, FEELINGS), "pressures": _picks(amap, PRESSURES), "activities": _picks(amap, ACTIVITIES),
+        "facts": [{"label": lbl, "value": "; ".join(_picks(amap, c))} for lbl, c in (
+            ("First-choice course", FIRST_CHOICE), ("Who decided the course", DECIDED), ("In three years", FUTURE),
+            ("Leadership role", "C6.2"), ("Best time for support", "C7.11")) if _get(amap, c)],
+        "answers": answers,
+    }
+    if full:
+        out["minutes"] = round(r["duration_s"] / 60, 1) if r.get("duration_s") else None
+    return out
+
+
 # ---------------------------------------------------------------- admin
+@admin_router.get("/people")
+async def admin_people(date_from: str = "", date_to: str = "", user=Depends(current_user)):
+    return await people_list(True, date_from, date_to)
+
+
+@admin_router.get("/people/{pid}")
+async def admin_person(pid: str, request: Request, date_from: str = "", date_to: str = "", user=Depends(current_user)):
+    out = await person_detail(pid, True, date_from, date_to)
+    await audit(user["username"], "view_response", pid, client_ip(request))
+    return out
+
+
 @admin_router.get("/questions")
 async def admin_questions(user=Depends(current_user)):
     return await question_list()
@@ -361,3 +561,15 @@ async def shared_questions(token: str):
 async def shared_question(token: str, code: str, date_from: str = "", date_to: str = ""):
     await _check(token)
     return await question_detail(code, date_from, date_to)
+
+
+@public_router.get("/api/insights/{token}/people")
+async def shared_people(token: str, date_from: str = "", date_to: str = ""):
+    await _check(token)
+    return await people_list(False, date_from, date_to)
+
+
+@public_router.get("/api/insights/{token}/people/{pid}")
+async def shared_person(token: str, pid: str, date_from: str = "", date_to: str = ""):
+    await _check(token)
+    return await person_detail(pid, False, date_from, date_to)
