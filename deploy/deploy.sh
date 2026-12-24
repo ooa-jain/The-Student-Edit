@@ -70,32 +70,66 @@ systemctl --no-pager status $SERVICE | head -8 || true
 
 if [ -n "$DOMAIN" ]; then
   echo "→ nginx site for $DOMAIN"
-  sed "s/DOMAIN/$DOMAIN/g" deploy/nginx.conf > /etc/nginx/sites-available/$DOMAIN
-  # Another site on this server may already read Cloudflare IPs; then drop our copy of that setting
-  if grep -rqs "real_ip_header" /etc/nginx/nginx.conf /etc/nginx/conf.d /etc/nginx/sites-enabled --exclude="$DOMAIN"; then
-    sed -i '/set_real_ip_from\|real_ip_header/d' /etc/nginx/sites-available/$DOMAIN
-  fi
-  ln -sf /etc/nginx/sites-available/$DOMAIN /etc/nginx/sites-enabled/$DOMAIN
-  if ! nginx -t; then
-    rm -f /etc/nginx/sites-enabled/$DOMAIN
-    echo "!! nginx did not accept the new site, so it was switched off again (your other sites are untouched)."
+  SITE=/etc/nginx/sites-available/$DOMAIN
+  LINK=/etc/nginx/sites-enabled/$DOMAIN
+
+  # Newest certificate for this domain (certbot may add -0001 to the name)
+  find_cert() { ls -td /etc/letsencrypt/live/"$DOMAIN" /etc/letsencrypt/live/"$DOMAIN"-[0-9]* 2>/dev/null | head -1 || true; }
+
+  # With a certificate, HTTPS is always written here, so an update can never leave the
+  # domain without it. Without HTTPS, nginx would answer with another site on this server.
+  write_site() {
+    local cert="$1"
+    sed "s/DOMAIN/$DOMAIN/g" deploy/nginx.conf > "$SITE"
+    # Another site on this server may already read Cloudflare IPs; then drop our copy of that setting
+    if grep -Rqs "real_ip_header" /etc/nginx/nginx.conf /etc/nginx/conf.d /etc/nginx/sites-enabled --exclude="$DOMAIN"; then
+      sed -i '/set_real_ip_from\|real_ip_header/d' "$SITE"
+    fi
+    if [ -n "$cert" ]; then
+      sed -i "s|^    listen 80;|    listen 443 ssl;|; s|^    listen \[::\]:80;|    listen [::]:443 ssl;\n    ssl_certificate     $cert/fullchain.pem;\n    ssl_certificate_key $cert/privkey.pem;|" "$SITE"
+      printf '\nserver {\n    listen 80;\n    listen [::]:80;\n    server_name %s;\n    return 301 https://$host$request_uri;\n}\n' "$DOMAIN" >> "$SITE"
+    fi
+    ln -sfn "$SITE" "$LINK"
+  }
+
+  # Apply the new file; if nginx refuses it, put the previous one back so the site stays up.
+  apply_site() {
+    local had=0
+    if [ -f "$SITE" ]; then cp "$SITE" "/tmp/$SERVICE.nginx.bak"; had=1; fi
+    write_site "$1"
+    if nginx -t; then systemctl reload nginx; return; fi
+    if [ $had = 1 ]; then cp "/tmp/$SERVICE.nginx.bak" "$SITE"; else rm -f "$LINK" "$SITE"; fi
+    echo "!! nginx did not accept the new setup, so the previous one was put back. The error is just above."
     exit 1
-  fi
-  systemctl reload nginx
-  if [ -d /etc/letsencrypt/live/$DOMAIN ] && ! grep -q "listen 443" /etc/nginx/sites-available/$DOMAIN; then
-    echo "→ attaching the existing HTTPS certificate"
-    certbot install --nginx --cert-name "$DOMAIN" --redirect --non-interactive
-    nginx -t && systemctl reload nginx
-  elif [ ! -d /etc/letsencrypt/live/$DOMAIN ]; then
+  }
+
+  CERT=$(find_cert)
+  apply_site "$CERT"
+  if [ -z "$CERT" ]; then
     echo "→ HTTPS certificate (Let's Encrypt)"
     if [ -n "$EMAIL" ]; then MAILOPT=(-m "$EMAIL"); else MAILOPT=(--register-unsafely-without-email); fi
-    certbot --nginx -d "$DOMAIN" --non-interactive --agree-tos --redirect "${MAILOPT[@]}" \
-      || echo "!! certbot failed. In Cloudflare, set this DNS record to 'DNS only' (grey cloud), run deploy.sh again, then turn the orange cloud back on."
+    if certbot certonly --nginx -d "$DOMAIN" --non-interactive --agree-tos "${MAILOPT[@]}"; then
+      apply_site "$(find_cert)"
+    else
+      echo "!! certbot failed. In Cloudflare, set this DNS record to 'DNS only' (grey cloud), run deploy.sh again, then turn the orange cloud back on."
+    fi
   fi
 fi
 
 echo "→ health"
 curl -fsS http://127.0.0.1:$PORT/healthz && echo || echo "  app not responding: see /var/log/$SERVICE/error.log"
 ADMIN_PATH=$(grep '^ADMIN_PATH=' .env | cut -d= -f2-); ADMIN_PATH=${ADMIN_PATH:-/admin/adminjainooa}
-[ -n "$DOMAIN" ] && echo "Site:  https://$DOMAIN    Admin: https://$DOMAIN$ADMIN_PATH"
+if [ -n "$DOMAIN" ]; then
+  # Does the domain really reach this app, and not another site on the server?
+  sleep 1
+  if curl -ksS -m 15 --resolve "$DOMAIN:443:127.0.0.1" "https://$DOMAIN/healthz" | grep -q '"ok"'; then
+    echo "  OK: https://$DOMAIN opens The Student Edit"
+  else
+    echo "!! https://$DOMAIN does NOT open The Student Edit. nginx files that mention this domain:"
+    grep -Rl "$DOMAIN" /etc/nginx/sites-enabled /etc/nginx/conf.d 2>/dev/null || true
+    grep -Rn "listen.*443" /etc/nginx/sites-enabled 2>/dev/null | grep -E "default_server|[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+:443" || true
+    exit 1
+  fi
+  echo "Site:  https://$DOMAIN    Admin: https://$DOMAIN$ADMIN_PATH"
+fi
 echo "done"
